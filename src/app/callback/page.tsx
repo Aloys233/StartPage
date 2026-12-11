@@ -1,7 +1,7 @@
 import { SignInCallback } from '@/features/home/components/SignInCallback'
 
 export const metadata = {
-  title: 'Logging in...',
+  title: '正在登录…',
 }
 
 export default function CallbackPage() {

@@ -11,7 +11,6 @@ export interface WallpaperSourceOption {
   name: string
   desc: string
   tag: string
-  badgeColor: string
 }
 
 export const WALLPAPER_SOURCES: WallpaperSourceOption[] = [
@@ -20,21 +19,18 @@ export const WALLPAPER_SOURCES: WallpaperSourceOption[] = [
     name: 'Bing 每日壁纸',
     desc: '微软必应每日精选摄影，呈现自然地理与人文风光',
     tag: '每日一图',
-    badgeColor: 'bg-blue-500/20 text-blue-200 border-blue-400/30',
   },
   {
     id: 'acg',
     name: '动漫插画',
     desc: '精选二次元插画，自动匹配横竖屏比例',
     tag: '随机切换',
-    badgeColor: 'bg-pink-500/20 text-pink-200 border-pink-400/30',
   },
   {
     id: 'scenery',
     name: '自然风景',
     desc: '山川湖海与星空光影，随时切换心境',
     tag: '随机切换',
-    badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30',
   },
 ]
 

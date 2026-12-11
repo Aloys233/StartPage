@@ -1,8 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { TimeHeader, TimeHeaderSkeleton } from '@/features/home/components/TimeHeader'
 import { useIsMounted } from '@/lib/useIsMounted'
+
+// 复用 Intl.DateTimeFormat 实例，月日与星期之间加入中点分隔提升呼吸感
+const zhMonthDayFormatter = new Intl.DateTimeFormat('zh-CN', {
+  month: 'long',
+  day: 'numeric',
+})
+const zhWeekdayFormatter = new Intl.DateTimeFormat('zh-CN', {
+  weekday: 'long',
+})
 
 export function TimeClock() {
   const isMounted = useIsMounted()
@@ -25,6 +34,15 @@ export function TimeClock() {
     }
   }, [])
 
+  // 仅在日期变化时重新格式化日期字符串
+  const year = time.getFullYear()
+  const month = time.getMonth()
+  const day = time.getDate()
+  const dateStr = useMemo(() => {
+    const d = new Date(year, month, day)
+    return `${zhMonthDayFormatter.format(d)} · ${zhWeekdayFormatter.format(d)}`
+  }, [year, month, day])
+
   if (!isMounted) {
     return (
       <div className="flex flex-col items-center">
@@ -33,16 +51,9 @@ export function TimeClock() {
     )
   }
 
-  // 直接使用浏览器客户端的本地时间
   const hour = String(time.getHours()).padStart(2, '0')
   const minute = String(time.getMinutes()).padStart(2, '0')
   const second = String(time.getSeconds()).padStart(2, '0')
-
-  const dateStr = time.toLocaleDateString('zh-CN', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  })
 
   return (
     <div suppressHydrationWarning className="flex flex-col items-center">

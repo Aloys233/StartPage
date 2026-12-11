@@ -1,7 +1,6 @@
 'use client'
 
 import { LogtoProvider, useLogto } from '@logto/react'
-import { MotionConfig } from 'framer-motion'
 import type React from 'react'
 import { useCallback, useEffect, useRef } from 'react'
 import {
@@ -125,10 +124,8 @@ function TokenSync({ children }: { children: React.ReactNode }) {
 
 export function LogtoAuth({ children }: { children: React.ReactNode }) {
   return (
-    <MotionConfig reducedMotion="user">
-      <LogtoProvider config={config}>
-        <TokenSync>{children}</TokenSync>
-      </LogtoProvider>
-    </MotionConfig>
+    <LogtoProvider config={config}>
+      <TokenSync>{children}</TokenSync>
+    </LogtoProvider>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -27,7 +27,7 @@ interface ShortcutDialogProps {
   onClose: () => void
   onChangeTitle: (value: string) => void
   onChangeUrl: (value: string) => void
-  onSave: () => void
+  onSave: () => ShortcutFormError | null
 }
 
 export function ShortcutDialog({
@@ -42,9 +42,38 @@ export function ShortcutDialog({
 }: ShortcutDialogProps) {
   const titleId = useId()
   const urlId = useId()
+  const titleErrorId = useId()
+  const urlErrorId = useId()
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const urlInputRef = useRef<HTMLInputElement>(null)
+
   const normalizedPreviewUrl = normalizeUrl(dialogForm.url)
   const previewIcon = normalizedPreviewUrl ? buildFaviconUrl(normalizedPreviewUrl) : ''
   const previewTitle = dialogForm.title.trim() || (normalizedPreviewUrl ? getHostname(normalizedPreviewUrl) : '快捷方式')
+
+  // 仅在桌面精细指针设备自动聚焦，避免移动端弹窗弹出软键盘遮挡预览区
+  useEffect(() => {
+    if (!showDialog || typeof window === 'undefined') {
+      return
+    }
+    if (!window.matchMedia('(pointer: fine)').matches) {
+      return
+    }
+    const raf = window.requestAnimationFrame(() => {
+      titleInputRef.current?.focus()
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [showDialog])
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const error = onSave()
+    if (error?.field === 'title') {
+      titleInputRef.current?.focus()
+    } else if (error?.field === 'url') {
+      urlInputRef.current?.focus()
+    }
+  }
 
   return (
     <Dialog open={showDialog} onOpenChange={(open) => (!open ? onClose() : undefined)}>
@@ -59,8 +88,8 @@ export function ShortcutDialog({
         </DialogHeader>
 
         {/* 实时图标预览 */}
-        <div className="mt-5 flex items-center gap-3.5 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/14 bg-white/[0.06]">
+        <div className="mt-5 flex items-center gap-3.5 rounded-2xl border border-white/8 bg-white/[0.04] px-4 py-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.05]">
             <ShortcutIcon
               title={previewTitle}
               url={normalizedPreviewUrl ?? undefined}
@@ -69,49 +98,62 @@ export function ShortcutDialog({
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-white/95">{previewTitle}</p>
-            <p className="mt-0.5 truncate text-xs text-white/55">
+            <p className="mt-0.5 truncate text-xs text-white/60">
               {normalizedPreviewUrl ? getHostname(normalizedPreviewUrl) : '等待输入有效网址'}
             </p>
           </div>
         </div>
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            onSave()
-          }}
-        >
+        <form onSubmit={handleSubmit} noValidate>
           <div className="grid gap-5 py-5">
             <div className="space-y-2">
-              <label htmlFor={titleId} className="block text-xs font-medium tracking-wide text-white/70">
+              <label htmlFor={titleId} className="block text-xs font-medium tracking-wide text-white/75">
                 名称
               </label>
               <Input
+                ref={titleInputRef}
                 id={titleId}
-                autoFocus
+                name="title"
+                autoComplete="off"
                 value={dialogForm.title}
                 onChange={(event) => onChangeTitle(event.target.value)}
-                placeholder="例如：GitHub"
+                placeholder="例如：GitHub…"
                 aria-invalid={dialogError?.field === 'title' ? 'true' : 'false'}
+                aria-describedby={dialogError?.field === 'title' ? titleErrorId : undefined}
               />
+              {dialogError?.field === 'title' && (
+                <p id={titleErrorId} role="alert" className="text-xs text-red-300">
+                  {dialogError.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
-              <label htmlFor={urlId} className="block text-xs font-medium tracking-wide text-white/70">
+              <label htmlFor={urlId} className="block text-xs font-medium tracking-wide text-white/75">
                 网址
               </label>
               <Input
+                ref={urlInputRef}
                 id={urlId}
-                type="text"
+                name="url"
+                type="url"
                 inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
                 value={dialogForm.url}
                 onChange={(event) => onChangeUrl(event.target.value)}
-                placeholder="https://example.com"
+                placeholder="https://example.com…"
                 aria-invalid={dialogError?.field === 'url' ? 'true' : 'false'}
+                aria-describedby={dialogError?.field === 'url' ? urlErrorId : undefined}
               />
+              {dialogError?.field === 'url' && (
+                <p id={urlErrorId} role="alert" className="text-xs text-red-300">
+                  {dialogError.message}
+                </p>
+              )}
             </div>
 
-            {dialogError && (
+            {dialogError?.field === 'general' && (
               <p role="alert" className="text-xs text-red-300">
                 {dialogError.message}
               </p>

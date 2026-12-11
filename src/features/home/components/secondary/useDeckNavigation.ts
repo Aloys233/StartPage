@@ -23,6 +23,11 @@ export function useDeckNavigation(totalPages: number) {
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
   const wheelTsRef = useRef(0)
   const swipeAreaRef = useRef<HTMLDivElement | null>(null)
+  const directionRef = useRef(direction)
+
+  useEffect(() => {
+    directionRef.current = direction
+  }, [direction])
 
   useEffect(() => {
     const onDirectionChange = (event: Event) => {
@@ -54,12 +59,11 @@ export function useDeckNavigation(totalPages: number) {
 
   const toggleDirection = useCallback(() => {
     markSwipeDirectionTouched()
-    setDirection((prev) => {
-      const next: DeckSwipeDirection = prev === 'horizontal' ? 'vertical' : 'horizontal'
-      setStoredSwipeDirection(next)
-      syncSwipeDirectionPreference(next)
-      return next
-    })
+    const next: DeckSwipeDirection = directionRef.current === 'horizontal' ? 'vertical' : 'horizontal'
+    directionRef.current = next
+    setDirection(next)
+    setStoredSwipeDirection(next)
+    syncSwipeDirectionPreference(next)
   }, [])
 
   const onPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {

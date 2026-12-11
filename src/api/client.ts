@@ -41,19 +41,27 @@ const sessionState: SessionState = {
   profileStatus: 'idle',
 }
 
+const INITIAL_SESSION_SNAPSHOT: SessionSnapshot = {
+  ...sessionState,
+  isAuthenticated: false,
+}
+
+let currentSessionSnapshot: SessionSnapshot = INITIAL_SESSION_SNAPSHOT
 let accessTokenProvider: AccessTokenProvider | null = null
 let profileRetryHandler: ProfileRetryHandler | null = null
 
 const listeners = new Set<SessionListener>()
 
-const getSnapshot = (): SessionSnapshot => ({
-  ...sessionState,
-  isAuthenticated: Boolean(sessionState.accessToken && sessionState.user),
-})
+const getSnapshot = (): SessionSnapshot => currentSessionSnapshot
+
+export const getInitialSessionSnapshot = (): SessionSnapshot => INITIAL_SESSION_SNAPSHOT
 
 const emitSession = () => {
-  const snapshot = getSnapshot()
-  listeners.forEach((listener) => listener(snapshot))
+  currentSessionSnapshot = {
+    ...sessionState,
+    isAuthenticated: Boolean(sessionState.accessToken && sessionState.user),
+  }
+  listeners.forEach((listener) => listener(currentSessionSnapshot))
 }
 
 const parseErrorPayload = (value: unknown): Partial<ErrorResponse> | null => {
@@ -208,6 +216,14 @@ export const getSessionSnapshot = (): SessionSnapshot => getSnapshot()
 export const subscribeSession = (listener: SessionListener) => {
   listeners.add(listener)
   listener(getSnapshot())
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export const subscribeSessionStore = (onStoreChange: () => void) => {
+  const listener: SessionListener = () => onStoreChange()
+  listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }

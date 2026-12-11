@@ -1,7 +1,6 @@
 import type { ShortcutItem } from '@/features/home/types'
 import {
   ENGINE_STORAGE_KEY,
-  engines,
   GUEST_SCOPE,
   MAX_SEARCH_HISTORY,
   MAX_SHORTCUT_ICON_LENGTH,
@@ -16,6 +15,7 @@ import {
   SHORTCUTS_STORAGE_RECOVERY_PREV_KEY,
   SHORTCUT_STORAGE_KEY,
 } from './constants'
+import { engines } from './engines'
 import type { SearchEngine } from './types'
 import { normalizeUrl } from './url'
 import { createLocalId } from '@/lib/id'

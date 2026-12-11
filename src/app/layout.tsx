@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import Script from 'next/script'
 import { LogtoAuth } from '@/components/LogtoAuth'
 import {
   ANALYTICS_SCRIPT_URL,
@@ -20,6 +21,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  themeColor: '#050510',
 }
 
 export default function RootLayout({
@@ -35,17 +37,17 @@ export default function RootLayout({
         <link rel="dns-prefetch" href={LOGTO_ENDPOINT} />
         <link rel="dns-prefetch" href="https://img.aloys23.link" />
         <link rel="dns-prefetch" href="https://cn.bing.com" />
-        {ANALYTICS_SCRIPT_URL && ANALYTICS_WEBSITE_ID ? (
-          <script
-            defer
-            src={ANALYTICS_SCRIPT_URL}
-            data-website-id={ANALYTICS_WEBSITE_ID}
-          />
-        ) : null}
       </head>
       <body className="bg-[#050510] text-white overflow-x-hidden selection:bg-white/30">
-        {/* 全站唯一的 Logto Provider 与 MotionConfig 挂载点 */}
+        {/* 全站唯一的 Logto Provider 挂载点 */}
         <LogtoAuth>{children}</LogtoAuth>
+        {ANALYTICS_SCRIPT_URL && ANALYTICS_WEBSITE_ID ? (
+          <Script
+            src={ANALYTICS_SCRIPT_URL}
+            data-website-id={ANALYTICS_WEBSITE_ID}
+            strategy="afterInteractive"
+          />
+        ) : null}
       </body>
     </html>
   )

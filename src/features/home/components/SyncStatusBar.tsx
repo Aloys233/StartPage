@@ -29,19 +29,19 @@ export function SyncStatusBar() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4 sm:px-20"
+      className="pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-50 flex justify-center px-4 sm:px-20"
     >
       <div className="glass-popover pointer-events-auto flex w-full max-w-[560px] flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm text-white animate-in fade-in-0 slide-in-from-bottom-2 duration-200">
         {isConflict ? (
           <>
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
             <span className="min-w-[10rem] flex-1 text-white/90">
               {message ?? '快捷方式已在其它设备上修改'}
             </span>
             <button
               type="button"
               disabled={resolvingConflict}
-              className="focus-ring cursor-pointer rounded-full border border-white/25 px-3.5 py-1.5 text-xs font-medium text-white/90 transition hover:border-white/50 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="focus-ring cursor-pointer rounded-full border border-white/25 px-3.5 py-1.5 text-xs font-medium text-white/90 transition-[background-color,border-color,color] duration-150 hover:border-white/50 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => {
                 void resolveConflict('mine')
               }}
@@ -51,7 +51,7 @@ export function SyncStatusBar() {
             <button
               type="button"
               disabled={resolvingConflict}
-              className="focus-ring cursor-pointer rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="focus-ring cursor-pointer rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-medium text-white transition-[background-color,border-color] duration-150 hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => {
                 void resolveConflict('server')
               }}
@@ -61,25 +61,25 @@ export function SyncStatusBar() {
           </>
         ) : toast ? (
           <>
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-white/75" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-white/75" aria-hidden="true" />
             <span className="min-w-[8rem] flex-1 truncate text-white/90">{toast.message}</span>
             {toast.actionLabel && toast.onAction && (
               <button
                 type="button"
-                className="focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-medium text-white transition hover:bg-white/25"
+                className="focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-white/25"
                 onClick={() => {
                   const action = toast.onAction
                   dismissToast()
                   action?.()
                 }}
               >
-                <Undo2 className="h-3.5 w-3.5" />
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {toast.actionLabel}
               </button>
             )}
             <button
               type="button"
-              className="focus-ring cursor-pointer rounded-full px-2.5 py-1 text-xs text-white/60 transition hover:bg-white/10 hover:text-white"
+              className="focus-ring cursor-pointer rounded-full px-2.5 py-1 text-xs text-white/65 transition-colors duration-150 hover:bg-white/10 hover:text-white"
               onClick={dismissToast}
             >
               关闭
@@ -87,13 +87,13 @@ export function SyncStatusBar() {
           </>
         ) : isOffline ? (
           <>
-            <CloudOff className="h-4 w-4 shrink-0 text-white/65" />
+            <CloudOff className="h-4 w-4 shrink-0 text-white/70" aria-hidden="true" />
             <span className="min-w-[10rem] flex-1 text-white/85">
               {message ?? '当前离线，修改已保存在本地，恢复网络后将自动同步'}
             </span>
             <button
               type="button"
-              className="focus-ring cursor-pointer rounded-full border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white/90 transition hover:bg-white/12"
+              className="focus-ring cursor-pointer rounded-full border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white/90 transition-colors duration-150 hover:bg-white/12"
               onClick={acknowledgeSync}
             >
               知道了
@@ -104,7 +104,7 @@ export function SyncStatusBar() {
             <span className="min-w-[10rem] flex-1 text-white/90">{message}</span>
             <button
               type="button"
-              className="focus-ring cursor-pointer rounded-full border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white/90 transition hover:bg-white/12"
+              className="focus-ring cursor-pointer rounded-full border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white/90 transition-colors duration-150 hover:bg-white/12"
               onClick={dismissMessage}
             >
               知道了

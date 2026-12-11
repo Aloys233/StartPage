@@ -1,14 +1,9 @@
 "use client"
 
 import { useLogto } from '@logto/react'
-import { useEffect, useState } from 'react'
 import { LogOut, RefreshCw, User } from 'lucide-react'
-import {
-  getSessionSnapshot,
-  retryProfileSync,
-  subscribeSession,
-  type ProfileSyncStatus,
-} from '@/api/client'
+import { retryProfileSync } from '@/api/client'
+import { useSessionSnapshot } from '@/api/useSession'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -18,24 +13,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import type { UserProfile } from '@/features/home/types'
 import { ACCOUNT_CENTER_URL } from '@/lib/env'
 
 export function AuthMenu() {
   const { signIn, signOut, isAuthenticated, isLoading } = useLogto()
-  const [user, setUser] = useState<UserProfile | null>(() => getSessionSnapshot().user)
-  const [profileStatus, setProfileStatus] = useState<ProfileSyncStatus>(() => getSessionSnapshot().profileStatus)
-
-  useEffect(() => {
-    const unsubscribe = subscribeSession((snapshot) => {
-      setUser(snapshot.user)
-      setProfileStatus(snapshot.profileStatus)
-    })
-    return unsubscribe
-  }, [])
+  const { user, profileStatus } = useSessionSnapshot()
 
   if ((isLoading && !user) || (isAuthenticated && !user && profileStatus !== 'error')) {
-    return <div className="h-11 w-11 animate-pulse rounded-full bg-white/12" />
+    return <div className="h-11 w-11 animate-pulse rounded-full bg-white/12" aria-hidden="true" />
   }
 
   return (
@@ -53,10 +38,12 @@ export function AuthMenu() {
                 <img
                   src={user.avatarUrl}
                   alt={user.name || user.username || user.email || '用户头像'}
+                  width={44}
+                  height={44}
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <User className="h-5 w-5 text-white/80" />
+                <User className="h-5 w-5 text-white/80" aria-hidden="true" />
               )}
             </button>
           </DropdownMenuTrigger>
@@ -69,12 +56,12 @@ export function AuthMenu() {
                       {user.name || user.username}
                     </p>
                   )}
-                  <p className="truncate text-xs leading-none text-white/60">{user.email}</p>
+                  <p className="truncate text-xs leading-none text-white/65">{user.email}</p>
                 </div>
               ) : (
                 <div className="flex flex-col space-y-1">
                   <p className="text-sm font-medium leading-none text-amber-300">账户资料加载失败</p>
-                  <p className="text-xs leading-none text-white/60">可点击重试或退出登录</p>
+                  <p className="text-xs leading-none text-white/65">可点击重试或退出登录</p>
                 </div>
               )}
             </DropdownMenuLabel>
@@ -85,24 +72,22 @@ export function AuthMenu() {
                   void retryProfileSync()
                 }}
               >
-                <RefreshCw className="mr-2 h-4 w-4 text-white/70" />
+                <RefreshCw className="mr-2 h-4 w-4 text-white/70" aria-hidden="true" />
                 <span>重试加载资料</span>
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem
-              onClick={() => {
-                window.open(ACCOUNT_CENTER_URL, '_blank', 'noopener,noreferrer')
-              }}
-            >
-              <User className="mr-2 h-4 w-4 text-white/70" />
-              <span>账户管理</span>
+            <DropdownMenuItem asChild>
+              <a href={ACCOUNT_CENTER_URL} target="_blank" rel="noopener noreferrer">
+                <User className="mr-2 h-4 w-4 text-white/70" aria-hidden="true" />
+                <span>账户管理</span>
+              </a>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-red-300 focus:bg-red-500/20 focus:text-red-200"
               onClick={() => signOut(window.location.origin)}
             >
-              <LogOut className="mr-2 h-4 w-4" />
+              <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
               <span>退出登录</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -111,7 +96,7 @@ export function AuthMenu() {
         <Button
           type="button"
           variant="glass"
-          className="h-10 rounded-full px-5 text-xs tracking-[0.14em]"
+          className="h-10 rounded-full px-5 text-[13px] tracking-[0.08em]"
           onClick={() => signIn(`${window.location.origin}/callback`)}
         >
           登录

@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils'
 interface SecondaryPageOverlayProps {
   open: boolean
   onClose: () => void
-  authSlot: ReactNode
   children: ReactNode
 }
 
@@ -19,7 +18,7 @@ const FOCUSABLE_SELECTOR =
  * 这类祖先会建立新的 backdrop root，使后代 backdrop-filter 采样到空白。
  * 因此：淡入动画只由模糊层自己承担；内容层用 visibility 切换（visibility 不产生 backdrop root）。
  */
-export function SecondaryPageOverlay({ open, onClose, authSlot, children }: SecondaryPageOverlayProps) {
+export function SecondaryPageOverlay({ open, onClose, children }: SecondaryPageOverlayProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -77,14 +76,14 @@ export function SecondaryPageOverlay({ open, onClose, authSlot, children }: Seco
 
   return (
     <div
-      className={cn('fixed inset-0 z-40', open ? 'pointer-events-auto' : 'pointer-events-none')}
+      className={cn('fixed inset-0 z-40 overscroll-contain', open ? 'pointer-events-auto' : 'pointer-events-none')}
       aria-hidden={!open}
     >
       {open && (
         <button
           type="button"
           tabIndex={-1}
-          className="overlay-blur-mask absolute inset-0 cursor-default backdrop-blur-md [-webkit-backdrop-filter:blur(12px)]"
+          className="overlay-blur-mask absolute inset-0 cursor-default bg-[#050814]/68 backdrop-blur-xl [-webkit-backdrop-filter:blur(24px)]"
           aria-label="关闭抽屉"
           onClick={onClose}
         />
@@ -97,15 +96,6 @@ export function SecondaryPageOverlay({ open, onClose, authSlot, children }: Seco
         aria-label="更多快捷方式与壁纸设置"
         className={cn('pointer-events-none relative z-10 min-h-dvh', open ? 'visible' : 'invisible')}
       >
-        <div className="pointer-events-none absolute top-4 right-4 left-4 flex justify-end sm:top-6 sm:right-6 sm:left-6">
-          <div
-            className={cn(open ? 'pointer-events-auto' : 'pointer-events-none')}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {authSlot}
-          </div>
-        </div>
-
         <div className="pointer-events-none flex min-h-dvh items-center justify-center px-3 pt-16 pb-5 sm:px-6 sm:py-16">
           <div
             className={cn('w-full max-w-[1060px]', open ? 'pointer-events-auto' : 'pointer-events-none')}

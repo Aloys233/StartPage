@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { LayoutGrid } from 'lucide-react'
 import { SecondaryPageOverlay } from '@/features/home/components/SecondaryPageOverlay'
-import { AuthMenu } from '@/features/home/components/AuthMenu'
 import { isTypingTarget } from '@/features/home/shortcuts'
 
 // 延迟加载二级抽屉桌面，跳过服务端渲染，避免首屏加载多余资源
@@ -14,7 +13,10 @@ const SecondaryShortcutDeck = dynamic(
     ssr: false,
     loading: () => (
       <div className="flex h-[56vh] min-h-[360px] items-center justify-center text-white/50">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
+        <div
+          className="h-7 w-7 animate-spin rounded-full border-2 border-white/20 border-t-white/80"
+          aria-label="正在加载…"
+        />
       </div>
     ),
   },
@@ -127,13 +129,13 @@ export function SecondaryPage() {
           onClick={openSecondaryPage}
           aria-label="打开更多快捷方式与壁纸设置"
           title="更多快捷方式与壁纸设置（空白处右键或 Shift+空格）"
-          className="cards focus-ring fixed right-5 bottom-5 z-20 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/20 text-white/80 shadow-lg [--card-hover-scale:1.05] hover:border-white/40 hover:text-white sm:right-6 sm:bottom-6"
+          className="cards focus-ring fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-20 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/20 text-white/80 shadow-lg [--card-hover-scale:1.05] hover:border-white/40 hover:text-white sm:right-[max(1.5rem,env(safe-area-inset-right))] sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
         >
-          <LayoutGrid className="h-5 w-5" />
+          <LayoutGrid className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
 
-      <SecondaryPageOverlay open={open} onClose={closeSecondaryPage} authSlot={<AuthMenu />}>
+      <SecondaryPageOverlay open={open} onClose={closeSecondaryPage}>
         {/* 关闭时卸载抽屉内容，防止隐形 backdrop-filter 导致返回主页时残留模糊快照 */}
         {open ? <SecondaryShortcutDeck onClose={closeSecondaryPage} /> : null}
       </SecondaryPageOverlay>

@@ -161,7 +161,10 @@ export function Background() {
   }
 
   return (
-    <div className="fixed inset-0 h-full w-full pointer-events-none overflow-hidden select-none z-0">
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 h-full w-full pointer-events-none overflow-hidden select-none z-0"
+    >
       {/* 壁纸未就绪或拉取失败时的渐变兜底，避免整页呈现纯黑 */}
       <div className="absolute inset-0 w-full h-full" style={{ backgroundImage: WALLPAPER_FALLBACK }} />
 
@@ -170,7 +173,7 @@ export function Background() {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={currentBg}
-          alt="Wallpaper"
+          alt=""
           decoding="async"
           fetchPriority="high"
           className="absolute inset-0 w-full h-full object-cover select-none will-change-[opacity]"
@@ -183,7 +186,7 @@ export function Background() {
         <img
           key={nextBg}
           src={nextBg}
-          alt="Wallpaper"
+          alt=""
           decoding="async"
           onLoad={() => handleNextImageLoad(nextBg)}
           onError={() => handleNextImageError(nextBg)}
@@ -195,12 +198,12 @@ export function Background() {
         />
       )}
 
-      {/* 柔和保护遮罩：兼顾暗角质感与亮色壁纸下文字/时钟的基础可读性 */}
+      {/* 柔和保护遮罩：兼顾暗角质感与亮色壁纸下文字/时钟的高可读性 */}
       <div
         className="absolute inset-0 w-full h-full pointer-events-none"
         style={{
           backgroundImage:
-            'linear-gradient(180deg, rgba(0, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.14) 45%, rgba(0, 0, 0, 0.34) 100%), radial-gradient(rgba(0, 0, 0, 0) 15%, rgba(0, 0, 0, 0.42) 100%)',
+            'linear-gradient(180deg, rgba(5, 8, 18, 0.30) 0%, rgba(5, 8, 18, 0.20) 46%, rgba(5, 8, 18, 0.44) 100%), radial-gradient(rgba(5, 8, 18, 0) 20%, rgba(5, 8, 18, 0.48) 100%)',
         }}
       />
     </div>

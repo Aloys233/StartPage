@@ -14,11 +14,11 @@ interface ShortcutIconProps {
 }
 
 const BRANDS: Array<{ keywords: string[]; element: ReactElement }> = [
-  { keywords: ['github'], element: <SiGithub className="h-7 w-7" /> },
-  { keywords: ['bilibili'], element: <SiBilibili className="h-7 w-7" /> },
-  { keywords: ['youtube'], element: <SiYoutube className="h-7 w-7" /> },
-  { keywords: ['chatgpt', 'openai'], element: <SiOpenai className="h-7 w-7" /> },
-  { keywords: ['v2ex'], element: <SiV2Ex className="h-7 w-7" /> },
+  { keywords: ['github'], element: <SiGithub className="h-7 w-7" aria-hidden="true" /> },
+  { keywords: ['bilibili'], element: <SiBilibili className="h-7 w-7" aria-hidden="true" /> },
+  { keywords: ['youtube'], element: <SiYoutube className="h-7 w-7" aria-hidden="true" /> },
+  { keywords: ['chatgpt', 'openai'], element: <SiOpenai className="h-7 w-7" aria-hidden="true" /> },
+  { keywords: ['v2ex'], element: <SiV2Ex className="h-7 w-7" aria-hidden="true" /> },
 ]
 
 // 克制、低饱和度的玻璃渐变调色盘，供无图标时生成高辨识度首字母徽章
@@ -67,7 +67,9 @@ export function ShortcutIcon({ title, url, icon }: ShortcutIconProps) {
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={icon}
-        alt={title}
+        alt=""
+        width={28}
+        height={28}
         loading="lazy"
         decoding="async"
         onError={() => setFailedSrc(icon)}

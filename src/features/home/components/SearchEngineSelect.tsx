@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import type { SearchEngine } from '../types'
 
@@ -70,85 +69,74 @@ export function SearchEngineSelect({
     }
   }
 
-  const menuDropdown = (
-    <AnimatePresence>
-      {showEngineMenu && (
-        <motion.div
-          key="engine-dropdown-menu"
-          role="menu"
-          aria-label="搜索引擎列表"
-          initial={{ opacity: 0, scale: 0.95, y: -6 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: -4 }}
-          transition={{
-            duration: 0.18,
-            ease: [0.16, 1, 0.3, 1],
-          }}
-          style={{ transformOrigin: 'top left' }}
-          className={cn(
-            'z-50 w-[308px] max-w-[calc(100vw-2rem)] rounded-[22px] p-2.5 text-white glass-popover select-none',
-            isPortal ? 'absolute top-[68px] left-1.5 sm:top-[76px] sm:left-3' : 'absolute top-[calc(100%+8px)] left-0',
-          )}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-[11px] font-medium tracking-[0.12em] text-white/55">
-            <span>切换搜索引擎</span>
-            <span className="font-mono text-[10px] tracking-normal text-white/45">{engines.length} 项</span>
-          </div>
-
-          <div className="mx-1.5 mb-2 border-t border-white/10" />
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {engines.map((item, index) => {
-              const ItemIcon = item.icon
-              const isSelected = engine.id === item.id
-
-              return (
-                <button
-                  key={item.id}
-                  ref={(node) => {
-                    itemRefs.current[index] = node
-                  }}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={isSelected}
-                  onKeyDown={(event) => handleMenuKeyDown(event, index)}
-                  onClick={() => onSelect(item)}
-                  className={cn(
-                    'group focus-ring flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-all duration-150',
-                    isSelected
-                      ? 'border border-white/22 bg-white/18 text-white shadow-sm'
-                      : 'border border-transparent text-white/75 hover:border-white/12 hover:bg-white/10 hover:text-white active:scale-[0.98]',
-                  )}
-                >
-                  <span
-                    className="flex h-5 w-5 shrink-0 items-center justify-center text-base transition-transform duration-150 group-hover:scale-110"
-                    style={{ color: item.color }}
-                  >
-                    <ItemIcon />
-                  </span>
-                  <span className="flex-1 truncate text-[13px] font-medium leading-none">
-                    {item.name}
-                  </span>
-                  {isSelected && (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-white/90" />
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </motion.div>
+  const menuDropdown = showEngineMenu ? (
+    <div
+      role="menu"
+      aria-label="搜索引擎列表"
+      style={{ transformOrigin: 'top left' }}
+      className={cn(
+        'z-50 w-[308px] max-w-[calc(100vw-2rem)] overscroll-contain rounded-[22px] p-2.5 text-white glass-popover select-none animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150',
+        isPortal ? 'absolute top-[74px] left-1.5 sm:top-[86px] sm:left-3' : 'absolute top-[calc(100%+10px)] left-0',
       )}
-    </AnimatePresence>
-  )
+      onClick={(event) => event.stopPropagation()}
+    >
+      <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-xs font-medium tracking-wide text-white/65">
+        <span>切换搜索引擎</span>
+        <span className="tabular-nums text-white/55">{engines.length} 项</span>
+      </div>
+
+      <div className="mx-1.5 mb-2 border-t border-white/10" />
+
+      <div className="grid grid-cols-2 gap-1.5">
+        {engines.map((item, index) => {
+          const ItemIcon = item.icon
+          const isSelected = engine.id === item.id
+
+          return (
+            <button
+              key={item.id}
+              ref={(node) => {
+                itemRefs.current[index] = node
+              }}
+              type="button"
+              role="menuitemradio"
+              aria-checked={isSelected}
+              onKeyDown={(event) => handleMenuKeyDown(event, index)}
+              onClick={() => onSelect(item)}
+              className={cn(
+                'group focus-ring flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-[transform,background-color,border-color,color] duration-150',
+                isSelected
+                  ? 'border border-white/22 bg-white/18 text-white shadow-sm'
+                  : 'border border-transparent text-white/80 hover:border-white/12 hover:bg-white/10 hover:text-white active:scale-[0.98]',
+              )}
+            >
+              <span
+                className="flex h-5 w-5 shrink-0 items-center justify-center text-base transition-transform duration-150 group-hover:scale-110"
+                style={{ color: item.color }}
+                aria-hidden="true"
+              >
+                <ItemIcon />
+              </span>
+              <span translate="no" className="min-w-0 flex-1 truncate text-[13px] font-medium leading-none">
+                {item.name}
+              </span>
+              {isSelected && (
+                <Check className="h-3.5 w-3.5 shrink-0 text-white/90" aria-hidden="true" />
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  ) : null
 
   return (
-    <div className="relative w-auto shrink-0 sm:w-[168px]">
+    <div className="relative w-auto shrink-0 sm:w-[164px]">
       <button
         ref={triggerRef}
         type="button"
         className={cn(
-          'focus-ring flex h-12 w-full cursor-pointer select-none items-center gap-2 rounded-[20px] border px-3 text-white transition-all duration-150 sm:h-14 sm:gap-2.5 sm:rounded-[24px] sm:px-4',
+          'focus-ring flex h-12 w-full cursor-pointer select-none items-center gap-2 rounded-full border px-3 text-white transition-[transform,background-color,border-color,box-shadow] duration-150 sm:h-14 sm:gap-2.5 sm:px-4',
           showEngineMenu
             ? 'border-white/30 bg-white/20 shadow-[0_0_20px_rgba(255,255,255,0.08)]'
             : 'border-white/12 bg-white/10 hover:border-white/24 hover:bg-white/15 active:scale-[0.98]',
@@ -161,15 +149,20 @@ export function SearchEngineSelect({
         <span
           className="flex h-5 w-5 shrink-0 items-center justify-center text-base"
           style={{ color: engine.color }}
+          aria-hidden="true"
         >
           <CurrentIcon />
         </span>
-        <span className="hidden flex-1 truncate text-left text-[15px] font-medium leading-none tracking-wide sm:inline">
+        <span
+          translate="no"
+          className="hidden min-w-0 flex-1 truncate text-left text-[15px] font-medium leading-none tracking-wide sm:inline"
+        >
           {engine.name}
         </span>
         <ChevronDown
+          aria-hidden="true"
           className={cn(
-            'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]',
+            'h-4 w-4 shrink-0 opacity-65 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
             showEngineMenu && 'rotate-180 opacity-95',
           )}
         />
