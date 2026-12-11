@@ -4,7 +4,10 @@ import {
   engines,
   GUEST_SCOPE,
   MAX_SEARCH_HISTORY,
+  MAX_SHORTCUT_ICON_LENGTH,
   MAX_SHORTCUT_TITLE_LENGTH,
+  MAX_SHORTCUT_URL_LENGTH,
+  MAX_SHORTCUTS_COUNT,
   SEARCH_HISTORY_STORAGE_KEY,
   SHORTCUTS_DATA_KEY_PREFIX,
   SHORTCUTS_MIGRATION_FLAG_KEY,
@@ -16,10 +19,6 @@ import {
 import type { SearchEngine } from './types'
 import { normalizeUrl } from './url'
 import { createLocalId } from '@/lib/id'
-
-const MAX_STORED_SHORTCUTS = 100
-const MAX_SHORTCUT_URL_LENGTH = 2048
-const MAX_SHORTCUT_ICON_LENGTH = 2048
 
 /** 旧版快捷键存储键，迁移后全部清除 */
 const LEGACY_SHORTCUT_STORAGE_KEYS = [
@@ -41,7 +40,7 @@ interface LegacyShortcut {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === 'object')
 
-const trimToLength = (value: string, limit: number) => value.slice(0, limit)
+const trimToLength = (value: string, limit: number) => [...value].slice(0, limit).join('')
 
 const safeLocalStorageGet = (key: string): string | null => {
   if (typeof window === 'undefined') return null
@@ -137,7 +136,7 @@ const parseLegacyShortcutItems = (raw: string): LegacyShortcut[] | null => {
   const seenIds = new Set<string>()
 
   for (let index = 0; index < rawItems.length; index += 1) {
-    if (items.length >= MAX_STORED_SHORTCUTS) {
+    if (items.length >= MAX_SHORTCUTS_COUNT) {
       break
     }
     const item = normalizeLegacyShortcut(rawItems[index], seenIds)

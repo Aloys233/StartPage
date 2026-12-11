@@ -23,6 +23,10 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <head>
+        <link rel="preconnect" href="https://start-api.aloys233.top" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://start-api.aloys233.top" />
+        <link rel="preconnect" href="https://auth.aloys233.top" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://auth.aloys233.top" />
         <link rel="preconnect" href="https://img.aloys23.link" crossOrigin="" />
         <link rel="dns-prefetch" href="https://img.aloys23.link" />
         <link rel="preconnect" href="https://api.aloys23.link" crossOrigin="" />

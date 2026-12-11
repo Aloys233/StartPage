@@ -36,9 +36,7 @@ export function SearchBar() {
   const containerRef = useRef<HTMLDivElement>(null)
   // 供 portal 目标使用的宿主元素：必须走 state，渲染期读 ref.current 拿不到值也不会触发重渲染
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
-  // 云端偏好是否已拉取完成：完成前不回写，避免用本地值覆盖服务端设置
-  const remoteSettingsLoadedRef = useRef(false)
-  // 用户是否手动切换过引擎：切换后不再被迟到的云端响应覆盖
+  // 用户是否手动切换过引擎：切换后不再被迟到的云端响应覆盖；登出时重置
   const engineTouchedRef = useRef(false)
 
   const attachContainer = useCallback((node: HTMLDivElement | null) => {
@@ -71,10 +69,10 @@ export function SearchBar() {
     return unsubscribe
   }, [])
 
-  // 登录后先拉取云端偏好并应用，否则每次进页面都会用本地值把服务端设置覆盖掉
+  // 登录后拉取云端偏好并应用；云端回写只在用户显式切换引擎时触发，避免拉取后多发 PUT 或早切漏同步
   useEffect(() => {
     if (!isAuthenticated) {
-      remoteSettingsLoadedRef.current = false
+      engineTouchedRef.current = false
       return
     }
 
@@ -92,12 +90,7 @@ export function SearchBar() {
         }
       })
       .catch(() => {
-        // 拉取失败时继续用本地引擎，并允许后续把本地选择同步上去
-      })
-      .finally(() => {
-        if (!cancelled) {
-          remoteSettingsLoadedRef.current = true
-        }
+        // 拉取失败时保持当前引擎
       })
 
     return () => {
@@ -111,16 +104,7 @@ export function SearchBar() {
     }
 
     saveStoredEngine(engine.id)
-
-    // 云端偏好拉取完成前不回写，避免覆盖服务端设置
-    if (!isAuthenticated || !remoteSettingsLoadedRef.current) {
-      return
-    }
-
-    void updateMySettings({ defaultEngine: engine.id }).catch(() => {
-      // Ignore when remote sync fails.
-    })
-  }, [engine.id, isAuthenticated])
+  }, [engine.id])
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -133,6 +117,10 @@ export function SearchBar() {
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) {
+        return
+      }
+      // 二级抽屉打开时不抢占焦点到底层搜索框
+      if (document.documentElement.classList.contains('secondary-page-open')) {
         return
       }
 
@@ -226,6 +214,12 @@ export function SearchBar() {
         return
       }
 
+      if (suggestionCacheRef.current.size >= 100) {
+        const oldestKey = suggestionCacheRef.current.keys().next().value
+        if (oldestKey !== undefined) {
+          suggestionCacheRef.current.delete(oldestKey)
+        }
+      }
       suggestionCacheRef.current.set(cacheKey, result)
       setSuggestions(result)
       setSuggestionStatus('ready')
@@ -260,7 +254,7 @@ export function SearchBar() {
     })
   }
 
-  const handleSearch = (q: string = query, e: SearchEngine = engine) => {
+  const handleSearch = (q: string = query, e: SearchEngine = activeEngine) => {
     const text = q.trim()
     if (!text) return
 
@@ -271,6 +265,11 @@ export function SearchBar() {
   }
 
   const onKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // 正在使用中文/日文等输入法选词时，绝不把确认字符用的 Enter 当成提交搜索
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return
+    }
+
     // Enter / Escape 必须无条件响应：候选面板有 180ms 防抖，
     // 不能因为面板尚未展开就把回车吞掉。
     if (event.key === 'Enter') {
@@ -400,6 +399,11 @@ export function SearchBar() {
                 engineTouchedRef.current = true
                 setEngine(item)
                 setShowEngineMenu(false)
+                if (isAuthenticated) {
+                  void updateMySettings({ defaultEngine: item.id }).catch(() => {
+                    // Ignore when remote sync fails.
+                  })
+                }
               }}
             />
 

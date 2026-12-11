@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
+import { LayoutGrid } from 'lucide-react'
 import { SecondaryPageOverlay } from '@/features/home/components/SecondaryPageOverlay'
 import { AuthMenu } from '@/features/home/components/AuthMenu'
 import { isTypingTarget } from '@/features/home/shortcuts'
@@ -80,6 +81,10 @@ export function SecondaryPage() {
       }
 
       if (event.key === 'Escape') {
+        // 如果抽屉内部有打开的 Radix 弹窗（如编辑快捷方式），优先交由弹窗自身消费 Escape
+        if (document.querySelector('[role="dialog"][data-state="open"]')) {
+          return
+        }
         event.preventDefault()
         setOpen(false)
       }
@@ -99,17 +104,31 @@ export function SecondaryPage() {
   }, [open])
 
   return (
-    <SecondaryPageOverlay open={open} onClose={() => setOpen(false)} authSlot={<AuthMenu />}>
-      {/*
-       * 关闭时必须真正卸载抽屉内容，不能像以前那样用 hasEverOpened 把它留在树里。
-       *
-       * 只是把内容切成 invisible 的话，抽屉里数十个带 backdrop-filter 的卡片
-       * 仍然留在渲染树里、且与一级页面的搜索卡处在同一区域；关闭那一刻它们
-       * 从可见变不可见，会让合成器里搜索卡那份 backdrop 采样变成陈旧快照 ——
-       * 表现就是返回一级页面时搜索框那一带残留一块比卡片略大的硬边模糊矩形，
-       * 而且要等下一次无关重绘（秒针跳字）才消失。卸载即彻底消除。
-       */}
-      {open ? <SecondaryShortcutDeck /> : null}
-    </SecondaryPageOverlay>
+    <>
+      {!open && (
+        <button
+          type="button"
+          onClick={openSecondaryPage}
+          aria-label="打开更多快捷方式与壁纸设置"
+          title="更多快捷方式与壁纸设置（桌面端也可右键空白处打开）"
+          className="cards fixed right-6 bottom-6 z-20 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/20 text-white/80 shadow-lg transition-all [--card-hover-scale:1.06] hover:border-white/40 hover:text-white outline-none"
+        >
+          <LayoutGrid className="h-5 w-5" />
+        </button>
+      )}
+
+      <SecondaryPageOverlay open={open} onClose={() => setOpen(false)} authSlot={<AuthMenu />}>
+        {/*
+         * 关闭时必须真正卸载抽屉内容，不能像以前那样用 hasEverOpened 把它留在树里。
+         *
+         * 只是把内容切成 invisible 的话，抽屉里数十个带 backdrop-filter 的卡片
+         * 仍然留在渲染树里、且与一级页面的搜索卡处在同一区域；关闭那一刻它们
+         * 从可见变不可见，会让合成器里搜索卡那份 backdrop 采样变成陈旧快照 ——
+         * 表现就是返回一级页面时搜索框那一带残留一块比卡片略大的硬边模糊矩形，
+         * 而且要等下一次无关重绘（秒针跳字）才消失。卸载即彻底消除。
+         */}
+        {open ? <SecondaryShortcutDeck /> : null}
+      </SecondaryPageOverlay>
+    </>
   )
 }

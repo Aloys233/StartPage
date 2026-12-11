@@ -52,6 +52,9 @@ export function ShortcutDialog({
               value={dialogForm.title}
               onChange={(event) => onChangeTitle(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  return
+                }
                 if (event.key === 'Enter') {
                   onSave()
                 }
@@ -66,6 +69,9 @@ export function ShortcutDialog({
               value={dialogForm.url}
               onChange={(event) => onChangeUrl(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  return
+                }
                 if (event.key === 'Enter') {
                   onSave()
                 }

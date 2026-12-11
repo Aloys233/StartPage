@@ -14,6 +14,7 @@ import {
 import {
   GUEST_SCOPE,
   SHORTCUTS_DATA_KEY_PREFIX,
+  SHORTCUTS_GUEST_MERGED_KEY_PREFIX,
   SHORTCUTS_SYNC_KEY_PREFIX,
 } from '@/features/home/constants'
 import type { ShortcutItem, ShortcutListResponse, ShortcutQueueOp, ShortcutSyncDoc } from '@/features/home/types'
@@ -42,6 +43,8 @@ export interface ShortcutsSnapshot {
   message: string | null
   /** 本轮离线提示是否已被用户点掉（进入新的离线阶段时自动重置） */
   syncAcknowledged: boolean
+  /** 冲突解决请求是否正在执行（供状态栏禁用按钮防连点） */
+  resolvingConflict: boolean
 }
 
 const MAX_REBASE_ATTEMPTS = 3
@@ -55,6 +58,7 @@ const EMPTY_SERVER_SNAPSHOT: ShortcutsSnapshot = {
   revision: 0,
   message: null,
   syncAcknowledged: false,
+  resolvingConflict: false,
 }
 
 /* ---------- 模块状态 ---------- */
@@ -67,9 +71,11 @@ let revision = 0
 let pendingOps: ShortcutQueueOp[] = []
 let message: string | null = null
 let syncAcknowledged = false
+let resolvingConflict = false
 
 let initialized = false
 let flushing = false
+let pendingStorageReload = false
 let hasStoredData = false
 let rebaseAttempts = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -94,6 +100,7 @@ const buildSnapshot = (): ShortcutsSnapshot => ({
   revision,
   message,
   syncAcknowledged,
+  resolvingConflict,
 })
 
 const notify = () => {
@@ -119,6 +126,7 @@ export function useShortcutsSnapshot(): ShortcutsSnapshot {
 
 const dataKey = (targetScope: string) => `${SHORTCUTS_DATA_KEY_PREFIX}${targetScope}`
 const syncKey = (targetScope: string) => `${SHORTCUTS_SYNC_KEY_PREFIX}${targetScope}`
+const guestMergedKey = (targetScope: string) => `${SHORTCUTS_GUEST_MERGED_KEY_PREFIX}${targetScope}`
 
 const readJson = <T,>(key: string): T | null => {
   if (typeof window === 'undefined') {
@@ -242,19 +250,72 @@ const isOpSatisfied = (serverItems: ShortcutItem[], op: ShortcutQueueOp): boolea
   }
 }
 
-const referencesDeletedId = (op: ShortcutQueueOp, deleted: Set<string>): boolean => {
-  switch (op.type) {
-    case 'create':
-      return false
-    case 'update':
-    case 'delete':
-      return deleted.has(op.id)
-    case 'reorder':
-      op.ids = op.ids.filter((id) => !deleted.has(id))
-      return false
-    default:
-      return false
+/** 纯函数：剔除引用服务端已删除 ID 的待发送操作（不原地修改 op） */
+const pruneDeletedOps = (ops: ShortcutQueueOp[], deleted: Set<string>): ShortcutQueueOp[] => {
+  const result: ShortcutQueueOp[] = []
+  for (const op of ops) {
+    switch (op.type) {
+      case 'create':
+        result.push(op)
+        break
+      case 'update':
+      case 'delete':
+        if (!deleted.has(op.id)) {
+          result.push(op)
+        }
+        break
+      case 'reorder': {
+        const nextIds = op.ids.filter((id) => !deleted.has(id))
+        result.push({ type: 'reorder', ids: nextIds })
+        break
+      }
+      default:
+        result.push(op)
+        break
+    }
   }
+  return result
+}
+
+/**
+ * 把本地待发送队列按服务端权威列表做安全 rebase：
+ * - 丢弃已在服务端达成的操作
+ * - 对 reorder 按服务端当前列表补齐并发新增 ID、剔除已删 ID，
+ *   确保提交给后端 PATCH /reorder 的 ids 始终与服务端现有集合等长同集。
+ */
+const rebaseOpsAgainstServer = (
+  ops: ShortcutQueueOp[],
+  serverItems: ShortcutItem[],
+): ShortcutQueueOp[] => {
+  const result: ShortcutQueueOp[] = []
+  let simulated = serverItems
+
+  for (const op of ops) {
+    if (isOpSatisfied(simulated, op)) {
+      continue
+    }
+    if (op.type === 'reorder') {
+      const currentIds = simulated.map((item) => item.id)
+      const currentSet = new Set(currentIds)
+      const kept = op.ids.filter((id) => currentSet.has(id))
+      const keptSet = new Set(kept)
+      const appended = currentIds.filter((id) => !keptSet.has(id))
+      const rebasedIds = [...kept, ...appended]
+
+      if (rebasedIds.join(',') === currentIds.join(',')) {
+        continue
+      }
+      const nextOp: ShortcutQueueOp = { type: 'reorder', ids: rebasedIds }
+      result.push(nextOp)
+      simulated = applyOp(simulated, nextOp)
+      continue
+    }
+
+    result.push(op)
+    simulated = applyOp(simulated, op)
+  }
+
+  return result
 }
 
 /* ---------- 状态迁移 ---------- */
@@ -355,8 +416,27 @@ const handleOpFailure = async (
   op: ShortcutQueueOp,
   isStale: () => boolean,
 ): Promise<boolean> => {
+  // 401 未授权（例如长驻标签页令牌过期且续期失败）：绝不丢弃用户操作，暂停同步等待重新认证
+  if (error instanceof ApiError && error.status === 401) {
+    setSync('offline')
+    setMessage('登录会话已过期，请刷新页面或重新登录后继续同步')
+    notify()
+    return false
+  }
+
   if (error instanceof ApiError && error.status === 409) {
-    const server = await getMyShortcuts()
+    let server: ShortcutListResponse
+    try {
+      server = await getMyShortcuts()
+    } catch {
+      if (isStale()) {
+        return false
+      }
+      setSync('offline')
+      notify()
+      scheduleRetry()
+      return false
+    }
     if (isStale()) {
       return false
     }
@@ -364,6 +444,7 @@ const handleOpFailure = async (
       // 目标状态已达成：上次提交其实成功了，只是响应丢了
       revision = server.revision
       shiftOp()
+      pendingOps = rebaseOpsAgainstServer(pendingOps, server.items)
       items = applyOps(server.items, pendingOps)
       persistAll()
       resetRetry()
@@ -386,16 +467,28 @@ const handleOpFailure = async (
     return false
   }
 
-  // 其它 4xx 是永久性错误（例如更新一个已被删除的条目），丢弃该 op 以免阻塞队列，
-  // 但必须重新拉取服务端状态，否则本地会停留在错误的心智模型上
+  // 其它 4xx（非 401/409）是永久性业务错误（例如更新已被删除条目或超长），
+  // 丢弃该 op 以免阻塞队列，但必须重新拉取服务端状态以对齐本地视图。
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
     setMessage(error.message)
-    const server = await getMyShortcuts()
+    let server: ShortcutListResponse
+    try {
+      server = await getMyShortcuts()
+    } catch {
+      if (isStale()) {
+        return false
+      }
+      setSync('offline')
+      notify()
+      scheduleRetry()
+      return false
+    }
     if (isStale()) {
       return false
     }
     revision = server.revision
     shiftOp()
+    pendingOps = rebaseOpsAgainstServer(pendingOps, server.items)
     items = applyOps(server.items, pendingOps)
     persistAll()
     setSync(pendingOps.length > 0 ? 'pending' : 'synced')
@@ -461,8 +554,16 @@ export async function flush(): Promise<void> {
     })
   } finally {
     flushing = false
-    // 期间切过账号：新账号可能还压着待发送的 op，补触发一次
-    if (isStale()) {
+    if (pendingStorageReload && !isStale()) {
+      pendingStorageReload = false
+      loadFromStorage()
+      notify()
+      if (pendingOps.length > 0 && sync !== 'conflict') {
+        void flush()
+      }
+    } else if (isStale()) {
+      // 期间切过账号：新账号可能还压着待发送的 op，补触发一次
+      pendingStorageReload = false
       void flush()
     }
   }
@@ -515,56 +616,94 @@ export const acknowledgeSync = () => {
 /* ---------- 冲突解决 ---------- */
 
 export async function resolveConflict(choice: 'server' | 'mine'): Promise<void> {
-  if (scope === GUEST_SCOPE) {
+  if (scope === GUEST_SCOPE || resolvingConflict) {
     return
   }
 
   const epoch = scopeEpoch
   const isStale = () => scopeEpoch !== epoch
+  const targetScope = scope
 
-  if (choice === 'mine' && rebaseAttempts < MAX_REBASE_ATTEMPTS) {
-    rebaseAttempts += 1
-    const server = await getMyShortcuts()
-    if (isStale()) {
-      return
-    }
-    revision = server.revision
-    // 只重放尚未达成的操作，而不是无脑重发（否则对方持续写入时会无限 409）
-    pendingOps = pendingOps.filter((op) => !isOpSatisfied(server.items, op))
-    items = applyOps(server.items, pendingOps)
-    persistAll()
-    setMessage(null)
-    setSync(pendingOps.length > 0 ? 'pending' : 'synced')
+  resolvingConflict = true
+  notify()
+
+  let shouldFlushAfter = false
+
+  try {
+    await withFlushLock(targetScope, async () => {
+      if (isStale()) {
+        return
+      }
+
+      if (choice === 'mine' && rebaseAttempts < MAX_REBASE_ATTEMPTS) {
+        rebaseAttempts += 1
+        let server: ShortcutListResponse
+        try {
+          server = await getMyShortcuts()
+        } catch {
+          if (!isStale()) {
+            setMessage('网络异常，暂时无法拉取云端版本，请稍后重试')
+            notify()
+          }
+          return
+        }
+        if (isStale()) {
+          return
+        }
+        revision = server.revision
+        // 只重放尚未达成且按最新服务端状态修正后的操作，避免 reorder 因长度不等而 400
+        pendingOps = rebaseOpsAgainstServer(pendingOps, server.items)
+        items = applyOps(server.items, pendingOps)
+        persistAll()
+        setMessage(null)
+        setSync(pendingOps.length > 0 ? 'pending' : 'synced')
+        notify()
+        shouldFlushAfter = pendingOps.length > 0
+        return
+      }
+
+      if (choice === 'mine') {
+        setMessage('多次重试仍然冲突，已改为采用云端版本')
+      } else {
+        setMessage(null)
+      }
+
+      let server: ShortcutListResponse
+      try {
+        server = await getMyShortcuts()
+      } catch {
+        if (!isStale()) {
+          setMessage('网络异常，暂时无法拉取云端版本，请稍后重试')
+          notify()
+        }
+        return
+      }
+      if (isStale()) {
+        return
+      }
+      pendingOps = []
+      revision = server.revision
+      items = server.items
+      rebaseAttempts = 0
+      resetRetry()
+      persistAll()
+      setSync('synced')
+      notify()
+    })
+  } finally {
+    resolvingConflict = false
     notify()
-    if (pendingOps.length > 0) {
+    if (shouldFlushAfter && !isStale()) {
       void flush()
     }
-    return
   }
-
-  if (choice === 'mine') {
-    setMessage('多次重试仍然冲突，已改为采用云端版本')
-  }
-
-  const server = await getMyShortcuts()
-  if (isStale()) {
-    return
-  }
-  pendingOps = []
-  revision = server.revision
-  items = server.items
-  rebaseAttempts = 0
-  resetRetry()
-  persistAll()
-  setSync('synced')
-  notify()
 }
 
 /* ---------- 作用域切换 ---------- */
 
-const syncFromServer = async () => {
+const syncFromServer = async (): Promise<{ ok: boolean; deletedIds: Set<string> }> => {
   if (scope === GUEST_SCOPE) {
-    return
+    return { ok: false, deletedIds: new Set() }
   }
 
   const epoch = scopeEpoch
@@ -576,12 +715,15 @@ const syncFromServer = async () => {
   try {
     const server = await getMyShortcuts(revision)
     if (isStale()) {
-      return
+      return { ok: false, deletedIds: new Set() }
     }
     const deleted = new Set(server.deletedIds)
     if (deleted.size > 0) {
       // 服务端已删除的条目：丢弃引用它们的待发送操作，避免无意义的 404 与冲突
-      pendingOps = pendingOps.filter((op) => !referencesDeletedId(op, deleted))
+      pendingOps = pruneDeletedOps(pendingOps, deleted)
+    }
+    if (pendingOps.length > 0) {
+      pendingOps = rebaseOpsAgainstServer(pendingOps, server.items)
     }
     adoptServerState(server, pendingOps)
     status = 'ready'
@@ -590,15 +732,17 @@ const syncFromServer = async () => {
     if (pendingOps.length > 0) {
       void flush()
     }
+    return { ok: true, deletedIds: deleted }
   } catch (error) {
     if (isStale()) {
-      return
+      return { ok: false, deletedIds: new Set() }
     }
     // 拉取失败时保留本地缓存继续可用，标记为离线
     status = 'ready'
     setSync('offline')
     notify()
     console.warn('拉取云端快捷方式失败，继续使用本地缓存', error)
+    return { ok: false, deletedIds: new Set() }
   }
 }
 
@@ -609,33 +753,33 @@ const isUuid = (value: string) => UUID_REGEX.test(value)
 const contentKey = (item: Pick<ShortcutItem, 'title' | 'url'>) => `${item.title}\u0000${item.url}`
 
 /**
- * 游客 → 首次登录：把设备上的匿名快捷方式并入账号。
+ * 游客 → 首次登录：把设备上的匿名快捷方式一次性并入账号。
  *
- * 逐条 create（客户端 UUID + 后端 upsert 保证幂等），而不是全量替换 ——
- * 旧实现用 replaceMyShortcuts（DELETE ALL + 重建），会把账号里已有的数据整片抹掉。
+ * 按账号记录已合并标记（SHORTCUTS_GUEST_MERGED_KEY_PREFIX），
+ * 防止后续页面刷新时把用户已在云端删除的快捷方式重新从游客缓存“复活”。
  */
-async function mergeGuestShortcutsIntoAccount(): Promise<void> {
-  if (scope === GUEST_SCOPE) {
+async function mergeGuestShortcutsIntoAccount(epoch: number, deletedIds: Set<string>): Promise<void> {
+  if (scope === GUEST_SCOPE || scopeEpoch !== epoch) {
+    return
+  }
+
+  // 本设备上的游客数据已经向该账号执行过一次性合并，后续刷新绝不再重跑
+  if (readJson<string>(guestMergedKey(scope)) !== null) {
     return
   }
 
   const guestItems = readJson<ShortcutItem[]>(dataKey(GUEST_SCOPE))
   if (!Array.isArray(guestItems) || guestItems.length === 0) {
+    writeJson(guestMergedKey(scope), new Date().toISOString())
     return
   }
 
-  // 内置默认项的 id 形如 default-1，不是合法 UUID，必须换成客户端 UUID 才能入队。
-  // 这个合并会在每次登录/刷新时重跑（模块状态不跨刷新保留），所以生成的 id
-  // 必须立刻写回游客缓存：否则每次都会产出新的 UUID，后端按 id upsert 时
-  // 认不出是同一批数据，于是把整份游客列表重复插进账号 —— 刷新一次多一排。
   const accountIdByContent = new Map(items.map((item) => [contentKey(item), item.id]))
   let guestCacheRewritten = false
   const normalizedGuestItems = guestItems.map((item) => {
     if (isUuid(item.id)) {
       return item
     }
-    // 账号里已有同内容的条目（旧版本已经把这批种子数据导入过）：直接沿用它的 id，
-    // 不要再插一条。否则清理完数据库里的重复行后，第一次登录又会多出一排。
     const id = accountIdByContent.get(contentKey(item)) ?? createLocalId()
     guestCacheRewritten = true
     return { ...item, id }
@@ -647,7 +791,7 @@ async function mergeGuestShortcutsIntoAccount(): Promise<void> {
 
   const knownIds = new Set(items.map((item) => item.id))
   const ops: ShortcutQueueOp[] = normalizedGuestItems
-    .filter((item) => !knownIds.has(item.id))
+    .filter((item) => !knownIds.has(item.id) && !deletedIds.has(item.id))
     .map((item) => ({
       type: 'create' as const,
       id: item.id,
@@ -655,6 +799,10 @@ async function mergeGuestShortcutsIntoAccount(): Promise<void> {
       url: item.url,
       icon: item.icon,
     }))
+
+  // 无论是否产生新增 op，先写入已合并标记：队列本身已持久化，不会因刷新丢失，
+  // 且能彻底杜绝用户删除条目后下次刷新又从游客缓存复活。
+  writeJson(guestMergedKey(scope), new Date().toISOString())
 
   if (ops.length === 0) {
     return
@@ -682,8 +830,11 @@ export async function setScope(nextScope: string): Promise<void> {
   // 递增世代号：任何在途的异步流程（可能还带着上一个账号的 revision 与服务端响应）
   // 都会在下一个检查点自行放弃，不会污染新账号的缓存
   scopeEpoch += 1
+  const epoch = scopeEpoch
   initialized = true
   rebaseAttempts = 0
+  resolvingConflict = false
+  pendingStorageReload = false
   resetRetry()
   loadFromStorage()
   status = 'ready'
@@ -694,15 +845,22 @@ export async function setScope(nextScope: string): Promise<void> {
 
   if (scope === GUEST_SCOPE) {
     if (!hasStoredData) {
-      items = await getDefaultShortcuts()
+      const defaults = await getDefaultShortcuts()
+      if (scopeEpoch !== epoch) {
+        return
+      }
+      items = defaults
       persistData()
       notify()
     }
     return
   }
 
-  await syncFromServer()
-  await mergeGuestShortcutsIntoAccount()
+  const syncResult = await syncFromServer()
+  if (scopeEpoch !== epoch || !syncResult.ok) {
+    return
+  }
+  await mergeGuestShortcutsIntoAccount(epoch, syncResult.deletedIds)
 }
 
 /* ---------- 初始化 ---------- */
@@ -722,12 +880,16 @@ export function initShortcutsStore(): void {
   applySession(getSessionSnapshot().user)
   subscribeSession((session) => applySession(session.user))
 
-  // 跨标签页：另一标签页改了缓存 / 队列时重新载入
+  // 跨标签页：另一标签页改了缓存 / 队列时重新载入；正在 flush 时延后到本轮结束后重载避免覆盖内存队列
   window.addEventListener('storage', (event) => {
     if (!event.key) {
       return
     }
-    if (!event.key.startsWith(SHORTCUTS_DATA_KEY_PREFIX) && !event.key.startsWith(SHORTCUTS_SYNC_KEY_PREFIX)) {
+    if (event.key !== dataKey(scope) && event.key !== syncKey(scope)) {
+      return
+    }
+    if (flushing) {
+      pendingStorageReload = true
       return
     }
     loadFromStorage()

@@ -144,11 +144,11 @@ export function preloadImageResource(url: string): Promise<boolean> {
       return
     }
     const img = new Image()
-    img.onload = () => resolve(true)
+    img.onload = () => resolve(img.naturalWidth > 0)
     img.onerror = () => resolve(false)
     img.src = url
     if (img.complete) {
-      resolve(true)
+      resolve(img.naturalWidth > 0)
     }
   })
 }
@@ -207,6 +207,8 @@ let prefetchTimer: ReturnType<typeof setTimeout> | null = null
 // 延时调度后台预拉取，避开首屏竞争
 export function schedulePrefetch(source: WallpaperSource, excludeUrl?: string | null): void {
   if (typeof window === 'undefined') return
+  // Bing 每日壁纸当日固定，已有当日图时无需重复发起预拉取
+  if (source === 'bing' && excludeUrl) return
 
   if (prefetchTimer) {
     clearTimeout(prefetchTimer)

@@ -7,12 +7,27 @@ function jsonp<T>(url: string, callbackParam = 'cb', timeoutMs = 2000): Promise<
 
   return new Promise((resolve, reject) => {
     const callbackName = `__jsonp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    const win = window as unknown as Record<string, unknown>
     let isCleaned = false
 
-    const cleanup = () => {
+    const script = document.createElement('script')
+    const delimiter = url.includes('?') ? '&' : '?'
+    script.src = `${url}${delimiter}${callbackParam}=${callbackName}`
+
+    const cleanup = (keepNoopCallback = false) => {
       if (isCleaned) return
       isCleaned = true
-      delete (window as unknown as Record<string, unknown>)[callbackName]
+      if (keepNoopCallback) {
+        // 超时后若第三方脚本迟到执行回调，保留短期空函数吸收调用，防止抛出全局 TypeError
+        win[callbackName] = () => {
+          delete win[callbackName]
+        }
+        window.setTimeout(() => {
+          delete win[callbackName]
+        }, 30_000)
+      } else {
+        delete win[callbackName]
+      }
       if (script.parentNode) {
         script.parentNode.removeChild(script)
       }
@@ -20,20 +35,17 @@ function jsonp<T>(url: string, callbackParam = 'cb', timeoutMs = 2000): Promise<
     }
 
     const timer = setTimeout(() => {
-      cleanup()
+      cleanup(true)
       reject(new Error('JSONP timeout'))
     }, timeoutMs)
 
-    ;(window as unknown as Record<string, unknown>)[callbackName] = (data: T) => {
-      cleanup()
+    win[callbackName] = (data: T) => {
+      cleanup(false)
       resolve(data)
     }
 
-    const script = document.createElement('script')
-    const delimiter = url.includes('?') ? '&' : '?'
-    script.src = `${url}${delimiter}${callbackParam}=${callbackName}`
     script.onerror = () => {
-      cleanup()
+      cleanup(false)
       reject(new Error('JSONP load error'))
     }
 

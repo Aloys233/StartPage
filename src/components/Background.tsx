@@ -23,6 +23,8 @@ export function Background() {
 
   const currentBgRef = useRef(currentBg)
   const nextBgRef = useRef(nextBg)
+  const isMountedRef = useRef(true)
+  const loadSeqRef = useRef(0)
   const fallbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -34,16 +36,22 @@ export function Background() {
   }, [nextBg])
 
   useEffect(() => {
-    let isCancelled = false
+    isMountedRef.current = true
 
     const loadWallpaper = async (source: WallpaperSource) => {
+      const seq = ++loadSeqRef.current
       try {
         const url = await fetchWallpaperUrl(source, currentBgRef.current)
-        if (isCancelled || !url) return
+        if (!isMountedRef.current || seq !== loadSeqRef.current || !url) return
 
         // 若与当前或正在准备中的壁纸一致，跳过
         if (url === currentBgRef.current || url === nextBgRef.current) {
           return
+        }
+
+        if (fallbackTimeoutRef.current) {
+          clearTimeout(fallbackTimeoutRef.current)
+          fallbackTimeoutRef.current = null
         }
 
         // 放入过渡图层，初始保持 opacity-0，等待图片在浏览器中完全加载就绪后立即淡入
@@ -74,9 +82,11 @@ export function Background() {
     window.addEventListener('wallpaper-refresh', onRefresh)
 
     return () => {
-      isCancelled = true
+      isMountedRef.current = false
+      loadSeqRef.current += 1
       if (fallbackTimeoutRef.current) {
         clearTimeout(fallbackTimeoutRef.current)
+        fallbackTimeoutRef.current = null
       }
       window.removeEventListener('wallpaper-source-change', onSourceChange)
       window.removeEventListener('wallpaper-refresh', onRefresh)
@@ -84,10 +94,13 @@ export function Background() {
   }, [])
 
   // 新壁纸在浏览器中完成下载与解码（加载完毕）时，立即激活平滑淡入
-  const handleNextImageLoad = () => {
+  const handleNextImageLoad = (loadedUrl: string) => {
     // 双 rAF 确保初始 opacity-0 上帧后无缝激活过渡动画
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (!isMountedRef.current || nextBgRef.current !== loadedUrl) {
+          return
+        }
         setIsNextReady(true)
 
         // 兜底定时器（动画结束原生 onTransitionEnd 会正常清理，若处于后台标签页则由此兜底）
@@ -95,8 +108,9 @@ export function Background() {
           clearTimeout(fallbackTimeoutRef.current)
         }
         fallbackTimeoutRef.current = setTimeout(() => {
-          if (nextBgRef.current) {
-            setCurrentBg(nextBgRef.current)
+          fallbackTimeoutRef.current = null
+          if (isMountedRef.current && nextBgRef.current === loadedUrl) {
+            setCurrentBg(loadedUrl)
             setNextBg(null)
             setIsNextReady(false)
           }
@@ -106,7 +120,12 @@ export function Background() {
   }
 
   // 加载异常安全清理
-  const handleNextImageError = () => {
+  const handleNextImageError = (failedUrl: string) => {
+    if (nextBgRef.current !== failedUrl) return
+    if (fallbackTimeoutRef.current) {
+      clearTimeout(fallbackTimeoutRef.current)
+      fallbackTimeoutRef.current = null
+    }
     setNextBg(null)
     setIsNextReady(false)
   }
@@ -117,6 +136,7 @@ export function Background() {
     if (nextBg && isNextReady) {
       if (fallbackTimeoutRef.current) {
         clearTimeout(fallbackTimeoutRef.current)
+        fallbackTimeoutRef.current = null
       }
       setCurrentBg(nextBg)
       setNextBg(null)
@@ -149,8 +169,8 @@ export function Background() {
           src={nextBg}
           alt="Wallpaper"
           decoding="async"
-          onLoad={handleNextImageLoad}
-          onError={handleNextImageError}
+          onLoad={() => handleNextImageLoad(nextBg)}
+          onError={() => handleNextImageError(nextBg)}
           onTransitionEnd={handleNextTransitionEnd}
           style={{ transitionDuration: `${FADE_TRANSITION_MS}ms` }}
           className={`absolute inset-0 w-full h-full object-cover select-none will-change-[opacity] transition-opacity ease-out ${

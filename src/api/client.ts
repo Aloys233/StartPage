@@ -15,9 +15,12 @@ export class ApiError extends Error {
   }
 }
 
+export type ProfileSyncStatus = 'idle' | 'loading' | 'ready' | 'error'
+
 interface SessionState {
   accessToken: string | null
   user: UserProfile | null
+  profileStatus: ProfileSyncStatus
 }
 
 export interface SessionSnapshot extends SessionState {
@@ -25,11 +28,19 @@ export interface SessionSnapshot extends SessionState {
 }
 
 type SessionListener = (snapshot: SessionSnapshot) => void
+type AccessTokenProvider = () => Promise<string | null>
+type ProfileRetryHandler = () => Promise<void>
+
+const REQUEST_TIMEOUT_MS = 15_000
 
 const sessionState: SessionState = {
   accessToken: null,
   user: null,
+  profileStatus: 'idle',
 }
+
+let accessTokenProvider: AccessTokenProvider | null = null
+let profileRetryHandler: ProfileRetryHandler | null = null
 
 const listeners = new Set<SessionListener>()
 
@@ -120,15 +131,22 @@ const rawRequest = async <T>(
   }
 
   let response: Response
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timeoutId = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null
 
   try {
     response = await fetch(buildUrl(path, query), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller?.signal,
     })
   } catch {
     throw new ApiError(0, { code: 'NETWORK_ERROR', message: 'Network request failed' })
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId)
+    }
   }
 
   if (!response.ok) {
@@ -140,13 +158,39 @@ const rawRequest = async <T>(
 }
 
 export const setAccessToken = (token: string | null) => {
+  if (sessionState.accessToken === token) {
+    return
+  }
   sessionState.accessToken = token
   emitSession()
 }
 
+export const setAccessTokenProvider = (provider: AccessTokenProvider | null) => {
+  accessTokenProvider = provider
+}
+
 export const setSessionUser = (user: UserProfile | null) => {
   sessionState.user = user
+  sessionState.profileStatus = user ? 'ready' : sessionState.profileStatus
   emitSession()
+}
+
+export const setProfileStatus = (status: ProfileSyncStatus) => {
+  if (sessionState.profileStatus === status) {
+    return
+  }
+  sessionState.profileStatus = status
+  emitSession()
+}
+
+export const setProfileRetryHandler = (handler: ProfileRetryHandler | null) => {
+  profileRetryHandler = handler
+}
+
+export const retryProfileSync = async (): Promise<void> => {
+  if (profileRetryHandler) {
+    await profileRetryHandler()
+  }
 }
 
 export const getSessionSnapshot = (): SessionSnapshot => getSnapshot()
@@ -162,6 +206,7 @@ export const subscribeSession = (listener: SessionListener) => {
 export const clearSession = () => {
   sessionState.accessToken = null
   sessionState.user = null
+  sessionState.profileStatus = 'idle'
   emitSession()
 }
 
@@ -172,11 +217,55 @@ interface RequestOptions {
   auth?: boolean
 }
 
+const resolveAccessToken = async (): Promise<string | null> => {
+  if (accessTokenProvider) {
+    try {
+      const freshToken = await accessTokenProvider()
+      if (freshToken) {
+        if (sessionState.accessToken !== freshToken) {
+          sessionState.accessToken = freshToken
+          emitSession()
+        }
+        return freshToken
+      }
+    } catch {
+      return null
+    }
+  }
+  return sessionState.accessToken
+}
+
 export const request = async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
   const { auth = false } = options
 
-  return await rawRequest<T>(path, {
-    ...options,
-    accessToken: auth ? sessionState.accessToken : null,
-  })
+  if (!auth) {
+    return await rawRequest<T>(path, {
+      ...options,
+      accessToken: null,
+    })
+  }
+
+  const token = await resolveAccessToken()
+  if (!token) {
+    throw new ApiError(401, { code: 'UNAUTHORIZED', message: 'Unauthorized' })
+  }
+
+  try {
+    return await rawRequest<T>(path, {
+      ...options,
+      accessToken: token,
+    })
+  } catch (error) {
+    // 令牌刚过期时尝试向 Logto SDK 拉取续期后的新令牌重试一次
+    if (error instanceof ApiError && error.status === 401 && accessTokenProvider) {
+      const refreshedToken = await resolveAccessToken()
+      if (refreshedToken && refreshedToken !== token) {
+        return await rawRequest<T>(path, {
+          ...options,
+          accessToken: refreshedToken,
+        })
+      }
+    }
+    throw error
+  }
 }

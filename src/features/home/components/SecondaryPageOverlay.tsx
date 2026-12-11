@@ -29,8 +29,6 @@ export function SecondaryPageOverlay({ open, onClose, authSlot, children }: Seco
        * 与首页搜索聚焦遮罩同源：纯高斯模糊虚化背景，绝无黑色遮罩压暗。
        *
        * 只在打开时挂载，关闭时直接卸载（不靠 opacity:0 留在合成树里）。
-       * 关闭后合成器可能残留搜索卡那块过期的 backdrop 纹理，由 SecondaryPage
-       * 在关闭的同一帧里强制重绘一次来清掉。
        * 淡入交给 globals.css 的 .overlay-blur-mask（@starting-style）。
        */}
       {open && (

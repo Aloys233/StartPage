@@ -64,6 +64,15 @@ export function SecondaryShortcutDeck() {
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
   const wheelTsRef = useRef(0)
   const swipeAreaRef = useRef<HTMLDivElement | null>(null)
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current !== null) {
+        clearTimeout(refreshTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const onSourceChange = (event: Event) => {
@@ -89,7 +98,11 @@ export function SecondaryShortcutDeck() {
   const handleRefresh = () => {
     setIsRefreshing(true)
     triggerWallpaperRefresh()
-    setTimeout(() => {
+    if (refreshTimerRef.current !== null) {
+      clearTimeout(refreshTimerRef.current)
+    }
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null
       setIsRefreshing(false)
     }, 800)
   }
@@ -157,6 +170,21 @@ export function SecondaryShortcutDeck() {
     }
 
     const onWheel = (event: WheelEvent) => {
+      const isHorizontalScroll = direction === 'horizontal' && Math.abs(event.deltaX) > Math.abs(event.deltaY)
+
+      // 若是垂直滚动，且当前所在页面内部仍可继续向上/向下滚动，优先放行原生内容滚动而不误切页
+      if (!isHorizontalScroll && event.target instanceof HTMLElement) {
+        const scrollSection = event.target.closest('section[data-deck-page="true"]')
+        if (scrollSection && scrollSection.scrollHeight > scrollSection.clientHeight + 2) {
+          const atTop = scrollSection.scrollTop <= 1
+          const atBottom =
+            scrollSection.scrollTop + scrollSection.clientHeight >= scrollSection.scrollHeight - 1
+          if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) {
+            return
+          }
+        }
+      }
+
       const now = Date.now()
       if (now - wheelTsRef.current < WHEEL_COOLDOWN_MS) {
         return
@@ -285,7 +313,7 @@ export function SecondaryShortcutDeck() {
                     : `translate3d(0, -${activePage * 100}%, 0)`,
               }}
             >
-              <section className="h-full w-full shrink-0 overflow-y-auto px-5 pt-5 pb-8">
+              <section data-deck-page="true" className="h-full w-full shrink-0 overflow-y-auto px-5 pt-5 pb-8">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
                   <div>
                     <h3 className="text-lg font-semibold tracking-[0.08em] text-white [text-shadow:0_0_8px_rgba(0,0,0,0.5)]">我的快捷方式</h3>
@@ -300,7 +328,7 @@ export function SecondaryShortcutDeck() {
               </section>
 
               {secondaryShortcutCategories.map((category) => (
-                <section key={category.id} className="h-full w-full shrink-0 overflow-y-auto px-5 pt-5 pb-8">
+                <section key={category.id} data-deck-page="true" className="h-full w-full shrink-0 overflow-y-auto px-5 pt-5 pb-8">
                   <header className="mb-4 px-1">
                     <h3 className="text-lg font-semibold tracking-[0.08em] text-white [text-shadow:0_0_8px_rgba(0,0,0,0.5)]">{category.name}</h3>
                     <p className="text-sm text-white/60">{category.description}</p>
@@ -338,7 +366,7 @@ export function SecondaryShortcutDeck() {
               ))}
 
               {/* 壁纸 API 与外观设置专区 */}
-              <section className="h-full w-full shrink-0 overflow-y-auto px-5 pt-5 pb-8">
+              <section data-deck-page="true" className="h-full w-full shrink-0 overflow-y-auto px-5 pt-5 pb-8">
                 <header className="mb-5 flex flex-wrap items-center justify-between gap-3 px-1">
                   <div>
                     <div className="flex items-center gap-2">
@@ -373,11 +401,13 @@ export function SecondaryShortcutDeck() {
                   {WALLPAPER_SOURCES.map((source) => {
                     const isSelected = activeSource === source.id
                     return (
-                      <div
+                      <button
                         key={source.id}
+                        type="button"
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectSource(source.id)}
                         className={cn(
-                          'cards group relative flex cursor-pointer flex-col justify-between rounded-2xl border p-5 transition-all duration-300 [--card-hover-scale:1.02]',
+                          'cards group relative flex cursor-pointer flex-col justify-between rounded-2xl border p-5 text-left transition-all duration-300 [--card-hover-scale:1.02] outline-none focus-visible:ring-2 focus-visible:ring-white/50',
                           isSelected
                             ? 'border-white/60 bg-white/15 shadow-[0_0_24px_rgba(255,255,255,0.12)]'
                             : 'border-white/10 bg-black/25 hover:border-white/25 hover:bg-black/40',
@@ -410,7 +440,7 @@ export function SecondaryShortcutDeck() {
                               ? '来源: api.aloys23.link/api/v1/image/random/acg'
                               : '来源: api.aloys23.link/api/v1/image/random/scenery'}
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>

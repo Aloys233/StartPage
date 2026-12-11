@@ -15,7 +15,7 @@ import {
  * 挂在页面顶层只渲染一次（ShortcutsSection 在首页与二级抽屉各挂载一份）。
  */
 export function SyncStatusBar() {
-  const { sync, message, syncAcknowledged } = useShortcutsSnapshot()
+  const { sync, message, syncAcknowledged, resolvingConflict } = useShortcutsSnapshot()
 
   // 冲突必须处理，不提供「知道了」；离线提示被点掉后本轮不再出现
   const isConflict = sync === 'conflict'
@@ -35,7 +35,8 @@ export function SyncStatusBar() {
             <span className="min-w-[12rem] flex-1">{message ?? '快捷方式已在其它设备上被修改'}</span>
             <button
               type="button"
-              className="rounded-full border border-white/25 px-3.5 py-1.5 text-xs font-medium transition hover:border-white/50 hover:bg-white/10"
+              disabled={resolvingConflict}
+              className="rounded-full border border-white/25 px-3.5 py-1.5 text-xs font-medium transition hover:border-white/50 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => {
                 void resolveConflict('mine')
               }}
@@ -44,7 +45,8 @@ export function SyncStatusBar() {
             </button>
             <button
               type="button"
-              className="rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-medium transition hover:bg-white/25"
+              disabled={resolvingConflict}
+              className="rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-medium transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => {
                 void resolveConflict('server')
               }}

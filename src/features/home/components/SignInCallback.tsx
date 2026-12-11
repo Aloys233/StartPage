@@ -1,21 +1,31 @@
 "use client"
 
 import { useHandleSignInCallback } from '@logto/react';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
 export function SignInCallback() {
   const router = useRouter();
+  const redirectedRef = useRef(false);
+
+  const navigateHome = useCallback(() => {
+    if (redirectedRef.current) {
+      return;
+    }
+    redirectedRef.current = true;
+    router.replace('/');
+  }, [router]);
+
   const { isLoading, isAuthenticated, error } = useHandleSignInCallback(() => {
-    router.push('/');
+    navigateHome();
   });
 
   useEffect(() => {
     if (error || isAuthenticated) {
-      const timer = setTimeout(() => router.push('/'), 1500);
+      const timer = setTimeout(navigateHome, 1500);
       return () => clearTimeout(timer);
     }
-  }, [error, isAuthenticated, router]);
+  }, [error, isAuthenticated, navigateHome]);
 
   if (error) {
     return (

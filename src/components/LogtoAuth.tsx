@@ -2,8 +2,16 @@
 
 import { LogtoProvider, useLogto } from '@logto/react'
 import type React from 'react'
-import { useEffect } from 'react'
-import { clearSession, request, setAccessToken, setSessionUser } from '@/api/client'
+import { useCallback, useEffect } from 'react'
+import {
+  clearSession,
+  request,
+  setAccessToken,
+  setAccessTokenProvider,
+  setProfileRetryHandler,
+  setProfileStatus,
+  setSessionUser,
+} from '@/api/client'
 import type { UserProfile } from '@/features/home/types'
 import { LOGTO_APP_ID, LOGTO_ENDPOINT, LOGTO_RESOURCE } from '@/lib/env'
 
@@ -22,43 +30,61 @@ const config = {
 function TokenSync({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, getAccessToken } = useLogto()
 
-  useEffect(() => {
-    let cancelled = false
+  const syncProfile = useCallback(async (isCancelled?: () => boolean) => {
+    setProfileStatus('loading')
 
-    const sync = async () => {
-      if (!isAuthenticated) {
-        clearSession()
+    try {
+      const token = await getAccessToken(LOGTO_RESOURCE)
+      if (isCancelled?.()) {
         return
       }
 
-      try {
-        const token = await getAccessToken(LOGTO_RESOURCE)
-        if (cancelled) {
-          return
-        }
-
-        if (!token) {
-          console.warn('No access token for resource', LOGTO_RESOURCE)
-          return
-        }
-        setAccessToken(token)
-
-        const profile = await request<UserProfile>('/api/me', { auth: true })
-        if (cancelled) {
-          return
-        }
-        setSessionUser(profile)
-      } catch (error) {
-        console.error('Failed to sync Logto token', error)
+      if (!token) {
+        console.warn('No access token for resource', LOGTO_RESOURCE)
+        setProfileStatus('error')
+        return
       }
+      setAccessToken(token)
+
+      const profile = await request<UserProfile>('/api/me', { auth: true })
+      if (isCancelled?.()) {
+        return
+      }
+      setSessionUser(profile)
+      setProfileStatus('ready')
+    } catch (error) {
+      if (!isCancelled?.()) {
+        setProfileStatus('error')
+      }
+      console.error('Failed to sync Logto token', error)
+    }
+  }, [getAccessToken])
+
+  useEffect(() => {
+    let cancelled = false
+
+    if (!isAuthenticated) {
+      setAccessTokenProvider(null)
+      setProfileRetryHandler(null)
+      clearSession()
+      return
     }
 
-    void sync()
+    // 注册动态令牌提供器：每次受保护请求自动通过 Logto SDK 获取有效/续期后的 Access Token
+    setAccessTokenProvider(async () => {
+      const token = await getAccessToken(LOGTO_RESOURCE)
+      return token ?? null
+    })
+    setProfileRetryHandler(() => syncProfile())
+
+    void syncProfile(() => cancelled)
 
     return () => {
       cancelled = true
+      setAccessTokenProvider(null)
+      setProfileRetryHandler(null)
     }
-  }, [isAuthenticated, getAccessToken])
+  }, [isAuthenticated, getAccessToken, syncProfile])
 
   return <>{children}</>
 }

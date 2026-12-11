@@ -32,7 +32,7 @@ export const buildFaviconUrl = (url: string): string => {
   if (!hostname || hostname === url) {
     return ''
   }
-  return `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`
 }
 
 export const openExternalLink = (url: string) => {

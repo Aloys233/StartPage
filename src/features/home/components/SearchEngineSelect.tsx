@@ -96,11 +96,11 @@ export function SearchEngineSelect({
   )
 
   return (
-    <div className="relative w-[176px] shrink-0">
+    <div className="relative w-auto shrink-0 sm:w-[176px]">
       <button
         type="button"
         className={cn(
-          'flex h-full min-h-14 w-full cursor-pointer select-none items-center gap-2.5 rounded-[24px] border px-4 text-white outline-none transition-all duration-200',
+          'flex h-full min-h-14 w-full cursor-pointer select-none items-center gap-2 rounded-[24px] border px-3 text-white outline-none transition-all duration-200 sm:gap-2.5 sm:px-4',
           showEngineMenu
             ? 'border-white/30 bg-white/20 shadow-[0_0_20px_rgba(255,255,255,0.08)]'
             : 'border-white/10 bg-white/10 hover:border-white/20 hover:bg-white/15 active:scale-[0.98]',
@@ -116,7 +116,7 @@ export function SearchEngineSelect({
         >
           <CurrentIcon />
         </span>
-        <span className="flex-1 truncate text-left text-[15px] font-medium leading-none tracking-wide">
+        <span className="hidden flex-1 truncate text-left text-[15px] font-medium leading-none tracking-wide sm:inline">
           {engine.name}
         </span>
         <ChevronDown

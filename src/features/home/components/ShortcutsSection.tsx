@@ -3,7 +3,12 @@
 import { useEffect, useState } from 'react'
 import { ShortcutDialog } from '@/features/home/components/ShortcutDialog'
 import { ShortcutsGrid } from '@/features/home/components/ShortcutsGrid'
-import { MAX_SHORTCUT_TITLE_LENGTH } from '@/features/home/constants'
+import {
+  MAX_SHORTCUT_ICON_LENGTH,
+  MAX_SHORTCUT_TITLE_LENGTH,
+  MAX_SHORTCUT_URL_LENGTH,
+  MAX_SHORTCUTS_COUNT,
+} from '@/features/home/constants'
 import { getSearchUiState, subscribeSearchUiState } from '@/features/home/searchUiState'
 import {
   addShortcut,
@@ -36,23 +41,6 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
   useEffect(() => {
     initShortcutsStore()
   }, [])
-
-  useEffect(() => {
-    if (!showDialog) {
-      return
-    }
-
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setShowDialog(false)
-      }
-    }
-
-    window.addEventListener('keydown', onEscape)
-    return () => {
-      window.removeEventListener('keydown', onEscape)
-    }
-  }, [showDialog])
 
   const openAddDialog = () => {
     setDialogMode('add')
@@ -104,7 +92,7 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
       return
     }
 
-    // 与后端 Bean Validation 的上限保持一致，避免登录后同步被 400 拒绝
+    // 与后端校验上限（backend/internal/api/types.go）保持一致，避免登录后同步被 400 拒绝
     if ([...title].length > MAX_SHORTCUT_TITLE_LENGTH) {
       setDialogError(`名称不能超过 ${MAX_SHORTCUT_TITLE_LENGTH} 个字符喵。`)
       return
@@ -115,7 +103,19 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
       return
     }
 
-    const payload = { title, url: normalizedUrl, icon: buildFaviconUrl(normalizedUrl) }
+    if ([...normalizedUrl].length > MAX_SHORTCUT_URL_LENGTH) {
+      setDialogError(`网址不能超过 ${MAX_SHORTCUT_URL_LENGTH} 个字符喵。`)
+      return
+    }
+
+    if (dialogMode === 'add' && shortcuts.length >= MAX_SHORTCUTS_COUNT) {
+      setDialogError(`快捷方式数量已达上限（最多 ${MAX_SHORTCUTS_COUNT} 个）喵。`)
+      return
+    }
+
+    const rawIcon = buildFaviconUrl(normalizedUrl)
+    const icon = [...rawIcon].length <= MAX_SHORTCUT_ICON_LENGTH ? rawIcon : ''
+    const payload = { title, url: normalizedUrl, icon }
 
     if (dialogMode === 'add') {
       addShortcut(payload)
