@@ -18,6 +18,7 @@ export class ApiError extends Error {
 export type ProfileSyncStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 interface SessionState {
+  authReady: boolean
   accessToken: string | null
   user: UserProfile | null
   profileStatus: ProfileSyncStatus
@@ -34,6 +35,7 @@ type ProfileRetryHandler = () => Promise<void>
 const REQUEST_TIMEOUT_MS = 15_000
 
 const sessionState: SessionState = {
+  authReady: false,
   accessToken: null,
   user: null,
   profileStatus: 'idle',
@@ -155,6 +157,14 @@ const rawRequest = async <T>(
   }
 
   return parseResponse<T>(response)
+}
+
+export const setAuthReady = (ready: boolean) => {
+  if (sessionState.authReady === ready) {
+    return
+  }
+  sessionState.authReady = ready
+  emitSession()
 }
 
 export const setAccessToken = (token: string | null) => {

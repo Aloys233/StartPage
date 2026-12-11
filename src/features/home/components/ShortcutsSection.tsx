@@ -27,7 +27,7 @@ interface ShortcutsSectionProps {
 
 export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) {
   const isMounted = useIsMounted()
-  const { items: shortcuts } = useShortcutsSnapshot()
+  const { items: shortcuts, status } = useShortcutsSnapshot()
   const [showDialog, setShowDialog] = useState(false)
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add')
   const [dialogForm, setDialogForm] = useState({ title: '', url: '' })
@@ -127,7 +127,7 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
     setShowDialog(false)
   }
 
-  if (!isMounted) {
+  if (!isMounted || ((status === 'idle' || status === 'loading') && shortcuts.length === 0)) {
     return (
       <div className="relative z-10 grid w-full max-w-[960px] grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-10">
         {Array.from({ length: 6 }).map((_, i) => (

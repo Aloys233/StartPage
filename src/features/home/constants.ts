@@ -49,7 +49,6 @@ export const SHORTCUTS_MIGRATION_FLAG_KEY = 'shortcuts-cloud-migrated'
 // v2 同步存储：按账号隔离，guest 表示未登录状态
 export const SHORTCUTS_DATA_KEY_PREFIX = 'startpage_shortcuts_v2_'
 export const SHORTCUTS_SYNC_KEY_PREFIX = 'startpage_shortcuts_sync_v2_'
-export const SHORTCUTS_GUEST_MERGED_KEY_PREFIX = 'startpage_shortcuts_guest_merged_v2_'
 export const SHORTCUTS_GUEST_TOUCHED_KEY = 'startpage_shortcuts_guest_touched_v2'
 export const GUEST_SCOPE = 'guest'
 

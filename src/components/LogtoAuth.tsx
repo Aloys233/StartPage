@@ -8,6 +8,7 @@ import {
   request,
   setAccessToken,
   setAccessTokenProvider,
+  setAuthReady,
   setProfileRetryHandler,
   setProfileStatus,
   setSessionUser,
@@ -28,7 +29,7 @@ const config = {
  * 因此绝不可在多个组件中重复包裹。
  */
 function TokenSync({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, getAccessToken } = useLogto()
+  const { isAuthenticated, isLoading, getAccessToken } = useLogto()
 
   const syncProfile = useCallback(async (isCancelled?: () => boolean) => {
     setProfileStatus('loading')
@@ -42,6 +43,7 @@ function TokenSync({ children }: { children: React.ReactNode }) {
       if (!token) {
         console.warn('No access token for resource', LOGTO_RESOURCE)
         setProfileStatus('error')
+        setAuthReady(true)
         return
       }
       setAccessToken(token)
@@ -52,9 +54,11 @@ function TokenSync({ children }: { children: React.ReactNode }) {
       }
       setSessionUser(profile)
       setProfileStatus('ready')
+      setAuthReady(true)
     } catch (error) {
       if (!isCancelled?.()) {
         setProfileStatus('error')
+        setAuthReady(true)
       }
       console.error('Failed to sync Logto token', error)
     }
@@ -63,10 +67,16 @@ function TokenSync({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false
 
+    // Logto 仍在初始化恢复会话时，不提前宣布 authReady，避免业务 store 误切 guest 闪烁或污染游客缓存
+    if (isLoading) {
+      return
+    }
+
     if (!isAuthenticated) {
       setAccessTokenProvider(null)
       setProfileRetryHandler(null)
       clearSession()
+      setAuthReady(true)
       return
     }
 
@@ -84,7 +94,7 @@ function TokenSync({ children }: { children: React.ReactNode }) {
       setAccessTokenProvider(null)
       setProfileRetryHandler(null)
     }
-  }, [isAuthenticated, getAccessToken, syncProfile])
+  }, [isAuthenticated, isLoading, getAccessToken, syncProfile])
 
   return <>{children}</>
 }
