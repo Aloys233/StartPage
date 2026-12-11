@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { ApiError, getSessionSnapshot, subscribeSession } from '@/api/client'
 import {
   createMyShortcut,
+  defaultShortcuts,
   deleteMyShortcut,
   getDefaultShortcuts,
   getMyShortcuts,
@@ -15,10 +16,12 @@ import {
   GUEST_SCOPE,
   SHORTCUTS_DATA_KEY_PREFIX,
   SHORTCUTS_GUEST_MERGED_KEY_PREFIX,
+  SHORTCUTS_GUEST_TOUCHED_KEY,
   SHORTCUTS_SYNC_KEY_PREFIX,
 } from '@/features/home/constants'
 import type { ShortcutItem, ShortcutListResponse, ShortcutQueueOp, ShortcutSyncDoc } from '@/features/home/types'
 import { migrateLegacyShortcutStorage } from '@/features/home/storage'
+import { normalizeUrl } from '@/features/home/url'
 import { createLocalId } from '@/lib/id'
 
 /**
@@ -151,6 +154,17 @@ const writeJson = (key: string, value: unknown) => {
   }
 }
 
+const removeKey = (key: string) => {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // ignore
+  }
+}
+
 const persistData = () => {
   writeJson(dataKey(scope), items)
 }
@@ -204,8 +218,15 @@ const materializeCreate = (op: Extract<ShortcutQueueOp, { type: 'create' }>, sor
 
 const applyOp = (list: ShortcutItem[], op: ShortcutQueueOp): ShortcutItem[] => {
   switch (op.type) {
-    case 'create':
+    case 'create': {
+      const exists = list.some((item) => item.id === op.id)
+      if (exists) {
+        return list.map((item) =>
+          item.id === op.id ? { ...item, title: op.title, url: op.url, icon: op.icon } : item,
+        )
+      }
       return [...list, materializeCreate(op, list.length)]
+    }
     case 'delete':
       return list.filter((item) => item.id !== op.id)
     case 'update':
@@ -576,6 +597,8 @@ const enqueue = (op: ShortcutQueueOp) => {
   persistData()
 
   if (scope === GUEST_SCOPE) {
+    // 只有用户真正在游客态主动编辑过列表，才标记为可向账号合并的游客自定义数据
+    writeJson(SHORTCUTS_GUEST_TOUCHED_KEY, true)
     notify()
     return
   }
@@ -749,14 +772,23 @@ const syncFromServer = async (): Promise<{ ok: boolean; deletedIds: Set<string> 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const isUuid = (value: string) => UUID_REGEX.test(value)
 
-/** 种子项/旧数据的 id 不可信，判断「是不是同一条快捷方式」只能靠内容 */
-const contentKey = (item: Pick<ShortcutItem, 'title' | 'url'>) => `${item.title}\u0000${item.url}`
+/** 规范化内容键：统一 URL（消除末尾斜杠/大小写差异）与标题空白，避免同站点重复导入 */
+const contentKey = (item: Pick<ShortcutItem, 'title' | 'url'>) => {
+  const normalizedTitle = item.title.trim().toLowerCase()
+  const normalizedUrl = (normalizeUrl(item.url) ?? item.url.trim()).toLowerCase()
+  return `${normalizedTitle}\u0000${normalizedUrl}`
+}
+
+const DEFAULT_SEED_CONTENT_KEYS = new Set(defaultShortcuts.map((item) => contentKey(item)))
 
 /**
- * 游客 → 首次登录：把设备上的匿名快捷方式一次性并入账号。
+ * 游客 → 首次登录：把用户在游客态真正自定义过的匿名快捷方式一次性并入账号。
  *
- * 按账号记录已合并标记（SHORTCUTS_GUEST_MERGED_KEY_PREFIX），
- * 防止后续页面刷新时把用户已在云端删除的快捷方式重新从游客缓存“复活”。
+ * 防重复保障：
+ * 1. 按账号持久化已合并标记（SHORTCUTS_GUEST_MERGED_KEY_PREFIX），后续刷新绝不重跑
+ * 2. 若账号已有数据或已有变更历史（revision > 0），跳过系统内置默认种子项，避免多出一排默认项
+ * 3. 对所有候选条目（无论 ID 是否为 UUID）同时按 ID + 规范化内容键（title+url）去重
+ * 4. 合并完成后清理游客缓存，防止残留旧数据再次触发
  */
 async function mergeGuestShortcutsIntoAccount(epoch: number, deletedIds: Set<string>): Promise<void> {
   if (scope === GUEST_SCOPE || scopeEpoch !== epoch) {
@@ -774,35 +806,50 @@ async function mergeGuestShortcutsIntoAccount(epoch: number, deletedIds: Set<str
     return
   }
 
-  const accountIdByContent = new Map(items.map((item) => [contentKey(item), item.id]))
-  let guestCacheRewritten = false
-  const normalizedGuestItems = guestItems.map((item) => {
-    if (isUuid(item.id)) {
-      return item
-    }
-    const id = accountIdByContent.get(contentKey(item)) ?? createLocalId()
-    guestCacheRewritten = true
-    return { ...item, id }
-  })
+  const accountHasHistory = items.length > 0 || revision > 0
+  const guestWasTouched = readJson<boolean>(SHORTCUTS_GUEST_TOUCHED_KEY) === true
 
-  if (guestCacheRewritten) {
-    writeJson(dataKey(GUEST_SCOPE), normalizedGuestItems)
+  // 账号已有云端数据/历史，且游客缓存从未被主动编辑过（只可能是旧版或初始化自动写入的默认项）：直接标记完成并清理
+  if (accountHasHistory && !guestWasTouched) {
+    const allAreDefaultSeeds = guestItems.every((item) => DEFAULT_SEED_CONTENT_KEYS.has(contentKey(item)))
+    if (allAreDefaultSeeds) {
+      removeKey(dataKey(GUEST_SCOPE))
+      writeJson(guestMergedKey(scope), new Date().toISOString())
+      return
+    }
   }
 
   const knownIds = new Set(items.map((item) => item.id))
-  const ops: ShortcutQueueOp[] = normalizedGuestItems
-    .filter((item) => !knownIds.has(item.id) && !deletedIds.has(item.id))
-    .map((item) => ({
-      type: 'create' as const,
-      id: item.id,
+  const knownContentKeys = new Set(items.map((item) => contentKey(item)))
+  const seenBatchContentKeys = new Set<string>()
+  const ops: ShortcutQueueOp[] = []
+
+  for (const item of guestItems) {
+    const key = contentKey(item)
+
+    // 账号已有数据时，绝不把系统内置默认种子项再次塞进用户账号
+    if (accountHasHistory && DEFAULT_SEED_CONTENT_KEYS.has(key)) {
+      continue
+    }
+    if (knownIds.has(item.id) || knownContentKeys.has(key) || seenBatchContentKeys.has(key) || deletedIds.has(item.id)) {
+      continue
+    }
+
+    seenBatchContentKeys.add(key)
+    ops.push({
+      type: 'create',
+      id: isUuid(item.id) ? item.id : createLocalId(),
       title: item.title,
       url: item.url,
       icon: item.icon,
-    }))
+    })
+  }
 
-  // 无论是否产生新增 op，先写入已合并标记：队列本身已持久化，不会因刷新丢失，
-  // 且能彻底杜绝用户删除条目后下次刷新又从游客缓存复活。
+  // 无论是否产生新增 op，立即写入已合并标记并清掉旧游客缓存：
+  // 队列本身已持久化到账号专属 key，不会因刷新丢失，彻底杜绝重复导入与已删条目复活。
   writeJson(guestMergedKey(scope), new Date().toISOString())
+  removeKey(dataKey(GUEST_SCOPE))
+  removeKey(SHORTCUTS_GUEST_TOUCHED_KEY)
 
   if (ops.length === 0) {
     return
@@ -822,7 +869,8 @@ export async function setScope(nextScope: string): Promise<void> {
   }
 
   // 先把旧 scope 落盘，再切换，避免跨账号串档
-  if (initialized) {
+  // 注意：若旧 scope 是未存储过数据的 guest（仅内存展示了默认项），绝不把默认项落盘成“游客自定义数据”
+  if (initialized && (scope !== GUEST_SCOPE || hasStoredData)) {
     persistAll()
   }
 
@@ -849,8 +897,9 @@ export async function setScope(nextScope: string): Promise<void> {
       if (scopeEpoch !== epoch) {
         return
       }
+      // 仅在内存中展示内置默认项，不写 localStorage：
+      // 避免已登录用户在 Logto 初始化前的短窗口内，把系统默认项误写为游客数据随后并入账号
       items = defaults
-      persistData()
       notify()
     }
     return
