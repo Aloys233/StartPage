@@ -227,22 +227,23 @@ interface RequestOptions {
   auth?: boolean
 }
 
-const resolveAccessToken = async (): Promise<string | null> => {
-  if (accessTokenProvider) {
-    try {
-      const freshToken = await accessTokenProvider()
-      if (freshToken) {
-        if (sessionState.accessToken !== freshToken) {
-          sessionState.accessToken = freshToken
-          emitSession()
-        }
-        return freshToken
-      }
-    } catch {
-      return null
-    }
+const refreshAccessToken = async (): Promise<string | null> => {
+  if (!accessTokenProvider) {
+    return null
   }
-  return sessionState.accessToken
+  try {
+    const freshToken = await accessTokenProvider()
+    if (freshToken) {
+      if (sessionState.accessToken !== freshToken) {
+        sessionState.accessToken = freshToken
+        emitSession()
+      }
+      return freshToken
+    }
+  } catch {
+    return null
+  }
+  return null
 }
 
 export const request = async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
@@ -255,7 +256,8 @@ export const request = async <T>(path: string, options: RequestOptions = {}): Pr
     })
   }
 
-  const token = await resolveAccessToken()
+  // 优先复用已缓存的 accessToken，避免每次请求都触发 @logto/react 的 getAccessToken（会翻转全局 isLoading）
+  const token = sessionState.accessToken ?? (await refreshAccessToken())
   if (!token) {
     throw new ApiError(401, { code: 'UNAUTHORIZED', message: 'Unauthorized' })
   }
@@ -266,9 +268,9 @@ export const request = async <T>(path: string, options: RequestOptions = {}): Pr
       accessToken: token,
     })
   } catch (error) {
-    // 令牌刚过期时尝试向 Logto SDK 拉取续期后的新令牌重试一次
+    // 仅在真正收到 401（令牌过期）时向 Logto SDK 拉取续期后的新令牌重试一次
     if (error instanceof ApiError && error.status === 401 && accessTokenProvider) {
-      const refreshedToken = await resolveAccessToken()
+      const refreshedToken = await refreshAccessToken()
       if (refreshedToken && refreshedToken !== token) {
         return await rawRequest<T>(path, {
           ...options,

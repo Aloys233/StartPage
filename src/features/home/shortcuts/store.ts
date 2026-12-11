@@ -124,8 +124,11 @@ const subscribe = (listener: () => void) => {
   }
 }
 
+const getSnapshot = () => currentSnapshot
+const getServerSnapshot = () => EMPTY_SNAPSHOT
+
 export function useShortcutsSnapshot(): ShortcutsSnapshot {
-  return useSyncExternalStore(subscribe, () => currentSnapshot, () => EMPTY_SNAPSHOT)
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
 /* ---------- 内部工具 ---------- */

@@ -62,8 +62,8 @@ export function AuthMenu() {
     }, CLOSE_DELAY_MS)
   }
 
-  // Logto 初始化中，或已认证但 /api/me 正在拉取期间显示骨架屏，避免短暂闪现 Login 按钮
-  if (isLoading || (isAuthenticated && !user && profileStatus !== 'error')) {
+  // Logto 首次初始化中，或已认证但 /api/me 正在拉取期间显示骨架屏（已有 user 时不因 token 续期闪烁）
+  if ((isLoading && !user) || (isAuthenticated && !user && profileStatus !== 'error')) {
     return <div className="h-11 w-11 animate-pulse rounded-full bg-white/10" />
   }
 

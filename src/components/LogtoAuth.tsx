@@ -2,7 +2,7 @@
 
 import { LogtoProvider, useLogto } from '@logto/react'
 import type React from 'react'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import {
   clearSession,
   request,
@@ -30,13 +30,35 @@ const config = {
  */
 function TokenSync({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, getAccessToken } = useLogto()
+  const getAccessTokenRef = useRef(getAccessToken)
+  const bootstrappedRef = useRef(false)
+  const syncedAuthRef = useRef<boolean | null>(null)
+  const syncSeqRef = useRef(0)
 
-  const syncProfile = useCallback(async (isCancelled?: () => boolean) => {
+  useEffect(() => {
+    getAccessTokenRef.current = getAccessToken
+  }, [getAccessToken])
+
+  // 仅在真正卸载时取消在途同步并重置标记（兼容 React StrictMode 双挂载）
+  useEffect(() => {
+    return () => {
+      syncSeqRef.current += 1
+      bootstrappedRef.current = false
+      syncedAuthRef.current = null
+      setAccessTokenProvider(null)
+      setProfileRetryHandler(null)
+    }
+  }, [])
+
+  const syncProfile = useCallback(async () => {
+    const seq = ++syncSeqRef.current
+    const isCancelled = () => syncSeqRef.current !== seq
+
     setProfileStatus('loading')
 
     try {
-      const token = await getAccessToken(LOGTO_RESOURCE)
-      if (isCancelled?.()) {
+      const token = await getAccessTokenRef.current(LOGTO_RESOURCE)
+      if (isCancelled()) {
         return
       }
 
@@ -49,30 +71,37 @@ function TokenSync({ children }: { children: React.ReactNode }) {
       setAccessToken(token)
 
       const profile = await request<UserProfile>('/api/me', { auth: true })
-      if (isCancelled?.()) {
+      if (isCancelled()) {
         return
       }
       setSessionUser(profile)
       setProfileStatus('ready')
       setAuthReady(true)
     } catch (error) {
-      if (!isCancelled?.()) {
+      if (!isCancelled()) {
         setProfileStatus('error')
         setAuthReady(true)
       }
       console.error('Failed to sync Logto token', error)
     }
-  }, [getAccessToken])
+  }, [])
 
   useEffect(() => {
-    let cancelled = false
-
-    // Logto 仍在初始化恢复会话时，不提前宣布 authReady，避免业务 store 误切 guest 闪烁或污染游客缓存
-    if (isLoading) {
-      return
+    // 首次等待 Logto SDK 恢复会话完成；完成后忽略 getAccessToken 引发的 isLoading 抖动
+    if (!bootstrappedRef.current) {
+      if (isLoading) {
+        return
+      }
+      bootstrappedRef.current = true
     }
 
+    if (syncedAuthRef.current === isAuthenticated) {
+      return
+    }
+    syncedAuthRef.current = isAuthenticated
+
     if (!isAuthenticated) {
+      syncSeqRef.current += 1
       setAccessTokenProvider(null)
       setProfileRetryHandler(null)
       clearSession()
@@ -80,21 +109,15 @@ function TokenSync({ children }: { children: React.ReactNode }) {
       return
     }
 
-    // 注册动态令牌提供器：每次受保护请求自动通过 Logto SDK 获取有效/续期后的 Access Token
+    // 注册按需续期提供器：仅在 token 缺失或收到 401 时才会调用，不干扰常规请求
     setAccessTokenProvider(async () => {
-      const token = await getAccessToken(LOGTO_RESOURCE)
+      const token = await getAccessTokenRef.current(LOGTO_RESOURCE)
       return token ?? null
     })
     setProfileRetryHandler(() => syncProfile())
 
-    void syncProfile(() => cancelled)
-
-    return () => {
-      cancelled = true
-      setAccessTokenProvider(null)
-      setProfileRetryHandler(null)
-    }
-  }, [isAuthenticated, isLoading, getAccessToken, syncProfile])
+    void syncProfile()
+  }, [isLoading, isAuthenticated, syncProfile])
 
   return <>{children}</>
 }
