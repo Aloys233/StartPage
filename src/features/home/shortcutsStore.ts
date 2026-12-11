@@ -14,6 +14,7 @@ export {
   removeShortcut,
   reorderShortcuts,
   resolveConflict,
+  restoreShortcut,
   setScope,
   useShortcutsSnapshot,
   type ShortcutsSnapshot,

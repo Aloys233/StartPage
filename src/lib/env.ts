@@ -17,3 +17,17 @@ export const LOGTO_RESOURCE = process.env.NEXT_PUBLIC_LOGTO_RESOURCE ?? API_BASE
 export const LOGTO_ENDPOINT = process.env.NEXT_PUBLIC_LOGTO_ENDPOINT ?? 'https://auth.aloys233.top/'
 
 export const LOGTO_APP_ID = process.env.NEXT_PUBLIC_LOGTO_APP_ID ?? '1qeu84y9ylavx1i7k6bgt'
+
+export const ACCOUNT_CENTER_URL = trimTrailingSlash(
+  process.env.NEXT_PUBLIC_ACCOUNT_CENTER_URL ?? 'https://accounts.aloys233.top',
+)
+
+export const WALLPAPER_API_BASE_URL = trimTrailingSlash(
+  process.env.NEXT_PUBLIC_WALLPAPER_API_BASE_URL ?? 'https://api.aloys23.link',
+)
+
+export const ANALYTICS_SCRIPT_URL =
+  process.env.NEXT_PUBLIC_ANALYTICS_SCRIPT_URL ?? 'https://tongji.aloys233.top/analytics.js'
+
+export const ANALYTICS_WEBSITE_ID =
+  process.env.NEXT_PUBLIC_ANALYTICS_WEBSITE_ID ?? '3be7e1b3-88bd-4a'

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ShortcutDialog } from '@/features/home/components/ShortcutDialog'
+import type { Shortcut } from '@/api/shortcuts'
+import { ShortcutDialog, type ShortcutFormError } from '@/features/home/components/ShortcutDialog'
 import { ShortcutsGrid } from '@/features/home/components/ShortcutsGrid'
 import {
   MAX_SHORTCUT_ICON_LENGTH,
@@ -16,22 +17,26 @@ import {
   initShortcutsStore,
   removeShortcut,
   reorderShortcuts,
+  restoreShortcut,
   useShortcutsSnapshot,
 } from '@/features/home/shortcutsStore'
+import { showToast } from '@/features/home/toastStore'
 import { buildFaviconUrl, getHostname, normalizeUrl, openExternalLink } from '@/features/home/url'
 import { useIsMounted } from '@/lib/useIsMounted'
+import { cn } from '@/lib/utils'
 
 interface ShortcutsSectionProps {
   staticView?: boolean
+  inSurface?: boolean
 }
 
-export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) {
+export function ShortcutsSection({ staticView = false, inSurface = false }: ShortcutsSectionProps) {
   const isMounted = useIsMounted()
   const { items: shortcuts, status } = useShortcutsSnapshot()
   const [showDialog, setShowDialog] = useState(false)
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add')
   const [dialogForm, setDialogForm] = useState({ title: '', url: '' })
-  const [dialogError, setDialogError] = useState('')
+  const [dialogError, setDialogError] = useState<ShortcutFormError | null>(null)
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null)
   const [searchUiState, setLocalSearchUiState] = useState(getSearchUiState())
 
@@ -46,24 +51,45 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
     setDialogMode('add')
     setEditingShortcutId(null)
     setDialogForm({ title: '', url: '' })
-    setDialogError('')
+    setDialogError(null)
     setShowDialog(true)
   }
 
-  const editShortcutItem = (shortcut: { id: string; title: string; url: string }) => {
+  const editShortcutItem = (shortcut: Shortcut) => {
     setDialogMode('edit')
     setEditingShortcutId(shortcut.id)
     setDialogForm({ title: shortcut.title, url: shortcut.url })
-    setDialogError('')
+    setDialogError(null)
     setShowDialog(true)
   }
 
-  const deleteShortcut = (id: string, title: string) => {
-    if (!window.confirm(`确定要移除快捷方式 "${title}" 吗喵？`)) {
+  const deleteShortcutItem = (shortcut: Shortcut, index: number) => {
+    removeShortcut(shortcut.id)
+    showToast({
+      message: `已移除「${shortcut.title}」`,
+      actionLabel: '撤销',
+      onAction: () => {
+        restoreShortcut(
+          { title: shortcut.title, url: shortcut.url, icon: shortcut.icon },
+          index,
+        )
+      },
+    })
+  }
+
+  const copyShortcutUrl = (url: string) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      showToast({ message: '当前环境不支持复制剪贴板' })
       return
     }
-    // 乐观更新：立即从列表移除，失败由同步状态条兜底，不再把错误塞进不可见的对话框状态
-    removeShortcut(id)
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => {
+        showToast({ message: '已复制链接' })
+      })
+      .catch(() => {
+        showToast({ message: '复制链接失败，请手动复制' })
+      })
   }
 
   const moveShortcut = (id: string, direction: -1 | 1) => {
@@ -88,28 +114,28 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
     const normalizedUrl = normalizeUrl(dialogForm.url)
 
     if (!title) {
-      setDialogError('请输入快捷方式名称喵。')
+      setDialogError({ field: 'title', message: '请输入快捷方式名称。' })
       return
     }
 
     // 与后端校验上限（backend/internal/api/types.go）保持一致，避免登录后同步被 400 拒绝
     if ([...title].length > MAX_SHORTCUT_TITLE_LENGTH) {
-      setDialogError(`名称不能超过 ${MAX_SHORTCUT_TITLE_LENGTH} 个字符喵。`)
+      setDialogError({ field: 'title', message: `名称不能超过 ${MAX_SHORTCUT_TITLE_LENGTH} 个字符。` })
       return
     }
 
     if (!normalizedUrl) {
-      setDialogError('请输入有效的 URL 地址喵。')
+      setDialogError({ field: 'url', message: '请输入有效的网址（例如 https://example.com）。' })
       return
     }
 
     if ([...normalizedUrl].length > MAX_SHORTCUT_URL_LENGTH) {
-      setDialogError(`网址不能超过 ${MAX_SHORTCUT_URL_LENGTH} 个字符喵。`)
+      setDialogError({ field: 'url', message: `网址不能超过 ${MAX_SHORTCUT_URL_LENGTH} 个字符。` })
       return
     }
 
     if (dialogMode === 'add' && shortcuts.length >= MAX_SHORTCUTS_COUNT) {
-      setDialogError(`快捷方式数量已达上限（最多 ${MAX_SHORTCUTS_COUNT} 个）喵。`)
+      setDialogError({ field: 'general', message: `快捷方式数量已达上限（最多 ${MAX_SHORTCUTS_COUNT} 个）。` })
       return
     }
 
@@ -123,16 +149,22 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
       editShortcut(editingShortcutId, payload)
     }
 
-    setDialogError('')
+    setDialogError(null)
     setShowDialog(false)
   }
 
   if (!isMounted || ((status === 'idle' || status === 'loading') && shortcuts.length === 0)) {
     return (
-      <div className="relative z-10 grid w-full max-w-[960px] grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-10">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="mx-auto flex w-20 flex-col items-center">
-            <div className="cards flex h-20 w-20 items-center justify-center rounded-[26px] border border-white/10 bg-white/5 opacity-40 animate-pulse" />
+      <div className="relative z-10 grid w-full max-w-[960px] grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(96px,1fr))] sm:gap-x-6 sm:gap-y-7">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="mx-auto flex w-[76px] flex-col items-center gap-2 sm:w-[88px]">
+            <div
+              className={cn(
+                'h-16 w-16 rounded-[20px] opacity-40 animate-pulse sm:h-20 sm:w-20 sm:rounded-[24px]',
+                inSurface ? 'surface-subtle' : 'cards border border-white/10 bg-white/5',
+              )}
+            />
+            <div className="h-3 w-12 rounded-full bg-white/12 opacity-40 animate-pulse" />
           </div>
         ))}
       </div>
@@ -145,15 +177,18 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
         shortcuts={shortcuts}
         showSuggestions={staticView ? false : searchUiState.showSuggestions}
         query={staticView ? '' : searchUiState.query}
+        inSurface={inSurface}
         onOpenShortcut={openExternalLink}
         onEditShortcut={editShortcutItem}
-        onDeleteShortcut={deleteShortcut}
-        onMoveShortcutUp={(id) => {
+        onDeleteShortcut={deleteShortcutItem}
+        onCopyShortcutUrl={copyShortcutUrl}
+        onMoveShortcutPrev={(id) => {
           moveShortcut(id, -1)
         }}
-        onMoveShortcutDown={(id) => {
+        onMoveShortcutNext={(id) => {
           moveShortcut(id, 1)
         }}
+        onReorderShortcuts={reorderShortcuts}
         onAddShortcut={openAddDialog}
         getHostname={getHostname}
       />
@@ -165,14 +200,14 @@ export function ShortcutsSection({ staticView = false }: ShortcutsSectionProps) 
         dialogError={dialogError}
         onClose={() => {
           setShowDialog(false)
-          setDialogError('')
+          setDialogError(null)
         }}
         onChangeTitle={(value) => {
-          setDialogError('')
+          setDialogError(null)
           setDialogForm((prev) => ({ ...prev, title: value }))
         }}
         onChangeUrl={(value) => {
-          setDialogError('')
+          setDialogError(null)
           setDialogForm((prev) => ({ ...prev, url: value }))
         }}
         onSave={saveShortcut}

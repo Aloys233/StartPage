@@ -1,10 +1,17 @@
 import type { Metadata, Viewport } from 'next'
 import { LogtoAuth } from '@/components/LogtoAuth'
+import {
+  ANALYTICS_SCRIPT_URL,
+  ANALYTICS_WEBSITE_ID,
+  API_BASE_URL,
+  LOGTO_ENDPOINT,
+  WALLPAPER_API_BASE_URL,
+} from '@/lib/env'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Start',
-  description: 'A clean and elegant personal start page',
+  title: '起始页',
+  description: '极简克制的个人起始页',
   icons: {
     icon: '/favicon.svg',
   },
@@ -23,24 +30,21 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <head>
-        <link rel="preconnect" href="https://start-api.aloys233.top" crossOrigin="" />
-        <link rel="dns-prefetch" href="https://start-api.aloys233.top" />
-        <link rel="preconnect" href="https://auth.aloys233.top" crossOrigin="" />
-        <link rel="dns-prefetch" href="https://auth.aloys233.top" />
-        <link rel="preconnect" href="https://img.aloys23.link" crossOrigin="" />
+        <link rel="preconnect" href={API_BASE_URL} crossOrigin="" />
+        <link rel="preconnect" href={WALLPAPER_API_BASE_URL} crossOrigin="" />
+        <link rel="dns-prefetch" href={LOGTO_ENDPOINT} />
         <link rel="dns-prefetch" href="https://img.aloys23.link" />
-        <link rel="preconnect" href="https://api.aloys23.link" crossOrigin="" />
-        <link rel="dns-prefetch" href="https://api.aloys23.link" />
-        <link rel="preconnect" href="https://cn.bing.com" crossOrigin="" />
         <link rel="dns-prefetch" href="https://cn.bing.com" />
-        <script
-          defer
-          src="https://tongji.aloys233.top/analytics.js"
-          data-website-id="3be7e1b3-88bd-4a"
-        />
+        {ANALYTICS_SCRIPT_URL && ANALYTICS_WEBSITE_ID ? (
+          <script
+            defer
+            src={ANALYTICS_SCRIPT_URL}
+            data-website-id={ANALYTICS_WEBSITE_ID}
+          />
+        ) : null}
       </head>
       <body className="bg-[#050510] text-white overflow-x-hidden selection:bg-white/30">
-        {/* 全站唯一的 Logto Provider，杜绝各 island 重复挂载导致的多次 /api/me 请求 */}
+        {/* 全站唯一的 Logto Provider 与 MotionConfig 挂载点 */}
         <LogtoAuth>{children}</LogtoAuth>
       </body>
     </html>

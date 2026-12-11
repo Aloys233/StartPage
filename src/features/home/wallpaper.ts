@@ -1,3 +1,5 @@
+import { WALLPAPER_API_BASE_URL } from '@/lib/env'
+
 export type WallpaperSource = 'bing' | 'acg' | 'scenery'
 
 export const WALLPAPER_SOURCE_KEY = 'startpage_wallpaper_source'
@@ -16,23 +18,23 @@ export const WALLPAPER_SOURCES: WallpaperSourceOption[] = [
   {
     id: 'bing',
     name: 'Bing 每日壁纸',
-    desc: '微软必应每日高清精选壁纸，自然地理与人文风光',
+    desc: '微软必应每日精选摄影，呈现自然地理与人文风光',
     tag: '每日一图',
-    badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
+    badgeColor: 'bg-blue-500/20 text-blue-200 border-blue-400/30',
   },
   {
     id: 'acg',
-    name: '二次元动漫壁纸',
-    desc: '高质量二次元与动漫精美插画，支持横竖屏精准适配',
-    tag: '随机动漫',
-    badgeColor: 'bg-pink-500/20 text-pink-300 border-pink-500/30',
+    name: '动漫插画',
+    desc: '精选二次元插画，自动匹配横竖屏比例',
+    tag: '随机切换',
+    badgeColor: 'bg-pink-500/20 text-pink-200 border-pink-400/30',
   },
   {
     id: 'scenery',
-    name: '自然风景壁纸',
-    desc: '山川湖海、浩瀚星空与秀美景色，随心换新',
-    tag: '随机风景',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+    name: '自然风景',
+    desc: '山川湖海与星空光影，随时切换心境',
+    tag: '随机切换',
+    badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30',
   },
 ]
 
@@ -161,7 +163,7 @@ export async function fetchRawWallpaperUrl(
   try {
     if (source === 'acg') {
       const res = await fetch(
-        `https://api.aloys23.link/api/v1/image/random/acg?type=json&orientation=${orientation}`,
+        `${WALLPAPER_API_BASE_URL}/api/v1/image/random/acg?type=json&orientation=${orientation}`,
       )
       if (!res.ok) throw new Error(`ACG wallpaper request failed: ${res.status}`)
       const data = await res.json()
@@ -170,22 +172,14 @@ export async function fetchRawWallpaperUrl(
 
     if (source === 'scenery') {
       const res = await fetch(
-        `https://api.aloys23.link/api/v1/image/random/scenery?type=json&orientation=${orientation}`,
+        `${WALLPAPER_API_BASE_URL}/api/v1/image/random/scenery?type=json&orientation=${orientation}`,
       )
       if (!res.ok) throw new Error(`Scenery wallpaper request failed: ${res.status}`)
       const data = await res.json()
       return data.url || null
     }
 
-    if (source === 'bing') {
-      const res = await fetch('https://api.aloys23.link/api/v1/image/bing?type=url')
-      if (!res.ok) throw new Error(`Bing wallpaper request failed: ${res.status}`)
-      const data = await res.json()
-      return data.url || null
-    }
-
-    // 默认 bing
-    const res = await fetch('https://api.aloys23.link/api/v1/image/bing?type=url')
+    const res = await fetch(`${WALLPAPER_API_BASE_URL}/api/v1/image/bing?type=url`)
     if (!res.ok) throw new Error(`Bing wallpaper request failed: ${res.status}`)
     const data = await res.json()
     return data.url || null

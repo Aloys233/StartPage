@@ -18,11 +18,11 @@ const DigitSlot: React.FC<DigitSlotProps> = ({ digit }) => {
         <motion.span
           key={digit}
           suppressHydrationWarning
-          initial={{ y: '65%', opacity: 0, filter: 'blur(4px)' }}
-          animate={{ y: '0%', opacity: 1, filter: 'blur(0px)' }}
-          exit={{ y: '-65%', opacity: 0, filter: 'blur(4px)' }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full text-center inline-block leading-none"
+          initial={{ y: '55%', opacity: 0 }}
+          animate={{ y: '0%', opacity: 1 }}
+          exit={{ y: '-55%', opacity: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full text-center inline-block leading-none will-change-transform"
         >
           {digit}
         </motion.span>
@@ -100,11 +100,11 @@ export function TimeHeaderSkeleton() {
 
 export function TimeHeader({ hour, minute, second, dateStr }: TimeHeaderProps) {
   return (
-    <div className="group relative z-40 mb-[6vh] cursor-default select-none text-center text-white animate-fade duration-500">
-      {/* 核心大数字时钟：时:分:秒，纯净通透，无任何突兀黑阴影，槽位宽裕绝无裁切 */}
+    <div className="group relative z-40 mb-[5vh] sm:mb-[6vh] cursor-default select-none text-center text-white animate-fade duration-500">
+      {/* 核心大数字时钟：柔和环境阴影保障亮色壁纸下的清晰可读性 */}
       <div
         suppressHydrationWarning
-        className="font-clock flex items-center justify-center text-[clamp(3.2rem,8.5vw,6.8rem)] leading-none tracking-normal transition-transform duration-500 group-hover:scale-105 font-normal tabular-nums"
+        className="font-clock flex items-center justify-center text-[clamp(3rem,8.5vw,6.6rem)] leading-none tracking-normal font-normal tabular-nums [text-shadow:0_4px_24px_rgba(0,0,0,0.28)] transition-transform duration-500 group-hover:scale-[1.03]"
       >
         <DigitGroup value={hour} />
         <span className="w-[0.32em] shrink-0 inline-flex items-center justify-center text-center opacity-80 select-none pb-[0.06em]">
@@ -117,10 +117,10 @@ export function TimeHeader({ hour, minute, second, dateStr }: TimeHeaderProps) {
         <DigitGroup value={second} />
       </div>
 
-      {/* 年月日与星期 */}
+      {/* 日期与星期 */}
       <div
         suppressHydrationWarning
-        className="mt-6 flex items-center justify-center gap-3 text-[clamp(1rem,1.5vw,1.2rem)] font-medium text-white/85 tracking-[0.28em] uppercase [text-shadow:0_1px_8px_rgba(0,0,0,0.25)] transition-all duration-300 group-hover:tracking-[0.34em]"
+        className="mt-4 sm:mt-5 flex items-center justify-center gap-2.5 text-[clamp(0.9rem,1.4vw,1.1rem)] font-medium text-white/88 tracking-[0.22em] [text-shadow:0_2px_10px_rgba(0,0,0,0.35)] transition-all duration-300 group-hover:tracking-[0.26em]"
       >
         <Calendar className="h-4 w-4 opacity-80" />
         {dateStr}

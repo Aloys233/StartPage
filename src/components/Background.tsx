@@ -35,17 +35,28 @@ export function Background() {
     nextBgRef.current = nextBg
   }, [nextBg])
 
+  const emitLoadState = (loading: boolean) => {
+    if (typeof window === 'undefined') return
+    window.dispatchEvent(new CustomEvent('wallpaper-load-state', { detail: { loading } }))
+  }
+
   useEffect(() => {
     isMountedRef.current = true
 
     const loadWallpaper = async (source: WallpaperSource) => {
       const seq = ++loadSeqRef.current
+      emitLoadState(true)
       try {
         const url = await fetchWallpaperUrl(source, currentBgRef.current)
-        if (!isMountedRef.current || seq !== loadSeqRef.current || !url) return
+        if (!isMountedRef.current || seq !== loadSeqRef.current) return
+        if (!url) {
+          emitLoadState(false)
+          return
+        }
 
         // 若与当前或正在准备中的壁纸一致，跳过
         if (url === currentBgRef.current || url === nextBgRef.current) {
+          emitLoadState(false)
           return
         }
 
@@ -58,6 +69,9 @@ export function Background() {
         setIsNextReady(false)
         setNextBg(url)
       } catch (e) {
+        if (seq === loadSeqRef.current) {
+          emitLoadState(false)
+        }
         console.warn(`获取壁纸失败 (${source})，保持渐变兜底背景:`, e)
       }
     }
@@ -102,6 +116,7 @@ export function Background() {
           return
         }
         setIsNextReady(true)
+        emitLoadState(false)
 
         // 兜底定时器（动画结束原生 onTransitionEnd 会正常清理，若处于后台标签页则由此兜底）
         if (fallbackTimeoutRef.current) {
@@ -128,6 +143,7 @@ export function Background() {
     }
     setNextBg(null)
     setIsNextReady(false)
+    emitLoadState(false)
   }
 
   // CSS 过渡动画自然结束事件响应
@@ -145,7 +161,7 @@ export function Background() {
   }
 
   return (
-    <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden select-none z-0">
+    <div className="fixed inset-0 h-full w-full pointer-events-none overflow-hidden select-none z-0">
       {/* 壁纸未就绪或拉取失败时的渐变兜底，避免整页呈现纯黑 */}
       <div className="absolute inset-0 w-full h-full" style={{ backgroundImage: WALLPAPER_FALLBACK }} />
 
@@ -179,12 +195,12 @@ export function Background() {
         />
       )}
 
-      {/* 纯净径向渐变遮罩 */}
+      {/* 柔和保护遮罩：兼顾暗角质感与亮色壁纸下文字/时钟的基础可读性 */}
       <div
         className="absolute inset-0 w-full h-full pointer-events-none"
         style={{
           backgroundImage:
-            'radial-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.45) 100%), radial-gradient(rgba(0, 0, 0, 0) 33%, rgba(0, 0, 0, 0.25) 166%)',
+            'linear-gradient(180deg, rgba(0, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.14) 45%, rgba(0, 0, 0, 0.34) 100%), radial-gradient(rgba(0, 0, 0, 0) 15%, rgba(0, 0, 0, 0.42) 100%)',
         }}
       />
     </div>

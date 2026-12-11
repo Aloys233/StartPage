@@ -578,6 +578,20 @@ export const editShortcut = (id: string, payload: ShortcutPayload) =>
 
 export const removeShortcut = (id: string) => enqueue({ type: 'delete', id })
 
+export const restoreShortcut = (payload: ShortcutPayload, targetIndex: number) => {
+  const newId = createLocalId()
+  enqueue({ type: 'create', id: newId, title: payload.title, url: payload.url, icon: payload.icon })
+
+  const clampedIndex = Math.max(0, Math.min(targetIndex, state.items.length - 1))
+  const currentIndex = state.items.findIndex((item) => item.id === newId)
+  if (currentIndex >= 0 && currentIndex !== clampedIndex) {
+    const nextItems = [...state.items]
+    const [inserted] = nextItems.splice(currentIndex, 1)
+    nextItems.splice(clampedIndex, 0, inserted)
+    enqueue({ type: 'reorder', ids: nextItems.map((item) => item.id) })
+  }
+}
+
 export const reorderShortcuts = (nextItems: ShortcutItem[]) =>
   enqueue({ type: 'reorder', ids: nextItems.map((item) => item.id) })
 

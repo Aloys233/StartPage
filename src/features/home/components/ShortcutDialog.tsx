@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,12 +11,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { ShortcutIcon } from '@/features/home/components/ShortcutIcon'
+import { buildFaviconUrl, getHostname, normalizeUrl } from '@/features/home/url'
+
+export interface ShortcutFormError {
+  field: 'title' | 'url' | 'general'
+  message: string
+}
 
 interface ShortcutDialogProps {
   showDialog: boolean
   dialogMode: 'add' | 'edit'
   dialogForm: { title: string; url: string }
-  dialogError: string
+  dialogError: ShortcutFormError | null
   onClose: () => void
   onChangeTitle: (value: string) => void
   onChangeUrl: (value: string) => void
@@ -32,75 +40,98 @@ export function ShortcutDialog({
   onChangeUrl,
   onSave,
 }: ShortcutDialogProps) {
+  const titleId = useId()
+  const urlId = useId()
+  const normalizedPreviewUrl = normalizeUrl(dialogForm.url)
+  const previewIcon = normalizedPreviewUrl ? buildFaviconUrl(normalizedPreviewUrl) : ''
+  const previewTitle = dialogForm.title.trim() || (normalizedPreviewUrl ? getHostname(normalizedPreviewUrl) : '快捷方式')
+
   return (
     <Dialog open={showDialog} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="border-white/20 p-10 text-white">
+      <DialogContent className="text-white">
         <DialogHeader>
-          <DialogTitle>{dialogMode === 'add' ? 'Add Link' : 'Update Link'}</DialogTitle>
-          {/* Radix 要求 Dialog 必须有描述（否则会在控制台告警），这里用屏幕阅读器专用文案补齐 */}
-          <DialogDescription className="sr-only">
+          <DialogTitle>{dialogMode === 'add' ? '添加快捷方式' : '编辑快捷方式'}</DialogTitle>
+          <DialogDescription>
             {dialogMode === 'add'
-              ? '填写名称与网址后确认添加一个新的快捷方式。'
-              : '修改名称或网址后保存。'}
+              ? '输入站点名称与网址，即可快速直达。'
+              : '修改站点名称或目标网址后保存。'}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-7 py-6">
-          <div className="space-y-3">
-            <label className="ml-2 text-[11px] font-bold tracking-[0.28em] text-white/32 uppercase">Label</label>
-            <Input
-              value={dialogForm.title}
-              onChange={(event) => onChangeTitle(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) {
-                  return
-                }
-                if (event.key === 'Enter') {
-                  onSave()
-                }
-              }}
-              placeholder="e.g. GitHub"
+        {/* 实时图标预览 */}
+        <div className="mt-5 flex items-center gap-3.5 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/14 bg-white/[0.06]">
+            <ShortcutIcon
+              title={previewTitle}
+              url={normalizedPreviewUrl ?? undefined}
+              icon={previewIcon}
             />
           </div>
-
-          <div className="space-y-3">
-            <label className="ml-2 text-[11px] font-bold tracking-[0.28em] text-white/32 uppercase">URL</label>
-            <Input
-              value={dialogForm.url}
-              onChange={(event) => onChangeUrl(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) {
-                  return
-                }
-                if (event.key === 'Enter') {
-                  onSave()
-                }
-              }}
-              placeholder="https://..."
-              aria-invalid={dialogError ? 'true' : 'false'}
-            />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-white/95">{previewTitle}</p>
+            <p className="mt-0.5 truncate text-xs text-white/55">
+              {normalizedPreviewUrl ? getHostname(normalizedPreviewUrl) : '等待输入有效网址'}
+            </p>
           </div>
-
-          {dialogError && <p className="px-2 text-sm text-red-300">{dialogError}</p>}
         </div>
 
-        <DialogFooter className="w-full flex flex-col gap-2.5 pt-2">
-          <Button
-            type="button"
-            className="cards h-12 w-full rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-white font-semibold text-base shadow-md transition-all [--card-hover-scale:1.01]"
-            onClick={onSave}
-          >
-            {dialogMode === 'add' ? '确认添加' : '保存修改'}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-9 w-full rounded-xl text-xs text-white/60 hover:text-white hover:bg-white/10 tracking-widest uppercase"
-            onClick={onClose}
-          >
-            取消
-          </Button>
-        </DialogFooter>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            onSave()
+          }}
+        >
+          <div className="grid gap-5 py-5">
+            <div className="space-y-2">
+              <label htmlFor={titleId} className="block text-xs font-medium tracking-wide text-white/70">
+                名称
+              </label>
+              <Input
+                id={titleId}
+                autoFocus
+                value={dialogForm.title}
+                onChange={(event) => onChangeTitle(event.target.value)}
+                placeholder="例如：GitHub"
+                aria-invalid={dialogError?.field === 'title' ? 'true' : 'false'}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor={urlId} className="block text-xs font-medium tracking-wide text-white/70">
+                网址
+              </label>
+              <Input
+                id={urlId}
+                type="text"
+                inputMode="url"
+                value={dialogForm.url}
+                onChange={(event) => onChangeUrl(event.target.value)}
+                placeholder="https://example.com"
+                aria-invalid={dialogError?.field === 'url' ? 'true' : 'false'}
+              />
+            </div>
+
+            {dialogError && (
+              <p role="alert" className="text-xs text-red-300">
+                {dialogError.message}
+              </p>
+            )}
+          </div>
+
+          <DialogFooter className="w-full pt-1">
+            <Button type="submit" className="h-11 w-full rounded-xl text-sm font-medium">
+              {dialogMode === 'add' ? '确认添加' : '保存修改'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-9 w-full rounded-xl text-xs"
+              onClick={onClose}
+            >
+              取消
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   )

@@ -6,14 +6,14 @@
 @theme {
   --color-background: #050510;
   --color-foreground: #ffffff;
-  --color-border: rgba(255, 255, 255, 0.2);
-  --color-ring: rgba(255, 255, 255, 0.5);
-  --color-popover: rgba(10, 10, 15, 0.85);
+  --color-border: rgba(255, 255, 255, 0.16);
+  --color-ring: rgba(255, 255, 255, 0.55);
+  --color-popover: rgba(12, 14, 22, 0.88);
   --color-popover-foreground: #ffffff;
-  --color-accent: rgba(255, 255, 255, 0.15);
+  --color-accent: rgba(255, 255, 255, 0.14);
   --color-accent-foreground: #ffffff;
-  --color-muted: rgba(255, 255, 255, 0.1);
-  --color-muted-foreground: rgba(255, 255, 255, 0.6);
+  --color-muted: rgba(255, 255, 255, 0.08);
+  --color-muted-foreground: rgba(255, 255, 255, 0.65);
 }
 
 @layer base {
@@ -25,7 +25,19 @@
     padding: 0;
     background-color: #050510;
     color: #fff;
-    font-family: "HarmonyOS_Regular", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family:
+      -apple-system,
+      BlinkMacSystemFont,
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   *,
@@ -37,31 +49,33 @@
   a {
     color: inherit;
     text-decoration: none;
-    transition: color 0.3s;
+    transition: color 0.2s ease;
   }
 
   a:hover {
-    color: rgb(57, 159, 255);
+    color: rgb(118, 190, 255);
     text-decoration: underline;
   }
 
   input::placeholder {
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(255, 255, 255, 0.48);
   }
 }
 
 /*
- * 核心毛玻璃拟态卡片：严格复刻 home 项目标准规范
- * 显式书写 -webkit-backdrop-filter 与 backdrop-filter，不依赖 Tailwind 容易失效的变量链
+ * 核心毛玻璃拟态卡片：显式书写 -webkit-backdrop-filter 与 backdrop-filter
+ * 仅用于背景壁纸之上的第一层容器，容器内部子元素使用 .surface-subtle 避免嵌套模糊开销。
  */
 .cards {
-  background-color: rgba(0, 0, 0, 0.25);
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
+  background-color: rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(12px) !important;
+  backdrop-filter: blur(12px) !important;
   transition:
-    scale 0.3s,
-    backdrop-filter 0.3s,
-    -webkit-backdrop-filter 0.3s;
+    scale 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    backdrop-filter 0.25s ease,
+    -webkit-backdrop-filter 0.25s ease;
 }
 
 .cards:hover {
@@ -73,23 +87,47 @@
 }
 
 /*
- * 模态浮层毛玻璃
+ * 容器内次级表面：用于抽屉或弹窗内部的卡片与按钮，无二次 backdrop-filter，
+ * 避免嵌套模糊带来的 GPU 合成开销与跨浏览器采样异常。
  */
-.glass-modal {
-  background-color: rgba(0, 0, 0, 0.25);
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
+.surface-subtle {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.surface-subtle:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 /*
- * 下拉浮层毛玻璃：用于搜索引擎切换等独立浮动面板，具备与搜索框同源的高清质感
+ * 模态浮层毛玻璃
+ */
+.glass-modal {
+  background-color: rgba(10, 12, 18, 0.56);
+  -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+  backdrop-filter: blur(18px) saturate(160%) !important;
+}
+
+/*
+ * 下拉浮层毛玻璃：用于搜索引擎切换、右键/账户菜单等独立浮动面板
  */
 .glass-popover {
-  background-color: rgba(0, 0, 0, 0.35);
-  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
-  backdrop-filter: blur(18px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+  background-color: rgba(10, 12, 18, 0.68);
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* 统一键盘焦点指示器 */
+.focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
 }
 
 /* 滚动条 */
@@ -189,4 +227,15 @@
 
 .secondary-page-open #home-main-layer {
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

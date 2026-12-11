@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { LayoutGrid } from 'lucide-react'
 import { SiBilibili, SiGithub, SiOpenai, SiV2Ex, SiYoutube } from 'react-icons/si'
 import { getHostname } from '@/features/home/url'
 
@@ -10,13 +9,10 @@ interface ShortcutIconProps {
   title: string
   /** 用于兜底匹配品牌图标的链接；仅靠标题匹配会漏掉中英文混排的命名 */
   url?: string
-  /** 预取/预计算的图标地址（favicon）。为空或加载失败时回退到通用图标。 */
+  /** 预取/预计算的图标地址（favicon）。为空或加载失败时回退到首字母徽章。 */
   icon?: string
 }
 
-// 用「标题 + 域名」整体做关键词匹配，避免只按标题匹配导致的漏判。
-// 这里存的是元素而不是组件：渲染期取组件再实例化会被 react-hooks 规则判为
-// 「在渲染中创建组件」，直接复用元素则没有这个问题。
 const BRANDS: Array<{ keywords: string[]; element: ReactElement }> = [
   { keywords: ['github'], element: <SiGithub className="h-7 w-7" /> },
   { keywords: ['bilibili'], element: <SiBilibili className="h-7 w-7" /> },
@@ -25,16 +21,38 @@ const BRANDS: Array<{ keywords: string[]; element: ReactElement }> = [
   { keywords: ['v2ex'], element: <SiV2Ex className="h-7 w-7" /> },
 ]
 
+// 克制、低饱和度的玻璃渐变调色盘，供无图标时生成高辨识度首字母徽章
+const MONOGRAM_PALETTES = [
+  'from-sky-400/35 to-blue-600/35 text-sky-100 border-sky-300/25',
+  'from-indigo-400/35 to-violet-600/35 text-indigo-100 border-indigo-300/25',
+  'from-emerald-400/35 to-teal-600/35 text-emerald-100 border-emerald-300/25',
+  'from-amber-400/35 to-orange-600/35 text-amber-100 border-amber-300/25',
+  'from-rose-400/35 to-pink-600/35 text-rose-100 border-rose-300/25',
+  'from-cyan-400/35 to-slate-600/35 text-cyan-100 border-cyan-300/25',
+]
+
 const resolveBrandIcon = (title: string, url?: string): ReactElement | null => {
   const haystack = `${title} ${url ? getHostname(url) : ''}`.toLowerCase()
   return BRANDS.find((brand) => brand.keywords.some((keyword) => haystack.includes(keyword)))?.element ?? null
 }
 
+const getMonogram = (title: string, url?: string): { glyph: string; palette: string } => {
+  const cleanTitle = title.trim()
+  const host = url ? getHostname(url).replace(/^www\./, '') : ''
+  const source = cleanTitle || host || '?'
+  const firstChar = Array.from(source)[0] ?? '?'
+  const glyph = /[a-z]/i.test(firstChar) ? firstChar.toUpperCase() : firstChar
+
+  let hash = 0
+  for (const ch of (host || source).toLowerCase()) {
+    hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  }
+  const palette = MONOGRAM_PALETTES[hash % MONOGRAM_PALETTES.length]
+  return { glyph, palette }
+}
+
 /**
- * 快捷方式图标：品牌图标优先，其次是 favicon，最后回退通用图标。
- *
- * favicon 走的是第三方服务，在国内网络或对方限流时会加载失败 ——
- * 必须靠 onError 降级，否则会留下一个空白（裂图）占位。
+ * 快捷方式图标：品牌图标优先，其次是 favicon，最后回退到站点首字母彩色徽章。
  */
 export function ShortcutIcon({ title, url, icon }: ShortcutIconProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -53,10 +71,18 @@ export function ShortcutIcon({ title, url, icon }: ShortcutIconProps) {
         loading="lazy"
         decoding="async"
         onError={() => setFailedSrc(icon)}
-        className="h-8 w-8 object-contain opacity-90"
+        className="h-7 w-7 rounded-md object-contain opacity-95"
       />
     )
   }
 
-  return <LayoutGrid className="h-7 w-7 opacity-70" />
+  const { glyph, palette } = getMonogram(title, url)
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-9 w-9 items-center justify-center rounded-xl border bg-gradient-to-br text-base font-semibold tracking-tight select-none ${palette}`}
+    >
+      {glyph}
+    </span>
+  )
 }
