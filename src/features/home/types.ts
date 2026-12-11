@@ -36,6 +36,7 @@ export interface UserProfile {
   name: string
   avatarUrl: string
   createdAt: string
+  updatedAt?: string
 }
 
 export interface ShortcutItem {
@@ -44,6 +45,7 @@ export interface ShortcutItem {
   url: string
   icon: string
   sortOrder: number
+  groupId?: string
   createdAt: string
   updatedAt: string
 }
@@ -74,15 +76,24 @@ export interface ShortcutSyncDoc {
   pendingOps: ShortcutQueueOp[]
 }
 
+export type DeckSwipeDirection = 'horizontal' | 'vertical'
+
+export interface UserPreferences {
+  wallpaperSource?: 'bing' | 'acg' | 'scenery'
+  swipeDirection?: DeckSwipeDirection
+}
+
 export interface UserSettings {
   defaultEngine: SearchEngineId
   locale: string
-  updatedAt: string
+  preferences?: UserPreferences
+  updatedAt?: string
 }
 
 export interface UpdateSettingsRequest {
   defaultEngine?: SearchEngineId
   locale?: string
+  preferences?: UserPreferences
 }
 
 export type SuggestionStatus = 'idle' | 'loading' | 'ready'

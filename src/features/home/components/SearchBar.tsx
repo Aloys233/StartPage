@@ -11,6 +11,7 @@ import { engines, FALLBACK_ENGINES, MAX_SEARCH_HISTORY } from '@/features/home/c
 import { SearchEngineSelect } from '@/features/home/components/SearchEngineSelect'
 import { SuggestionsPanel } from '@/features/home/components/SuggestionsPanel'
 import { escapeRegExp, isTypingTarget } from '@/features/home/shortcuts'
+import { applyRemotePreferences, resetPreferenceTouchFlags } from '@/features/home/settingsSync'
 import { loadSearchHistory, loadStoredEngine, saveSearchHistory, saveStoredEngine } from '@/features/home/storage'
 import { setSearchUiState } from '@/features/home/searchUiState'
 import type { SearchEngine, SuggestionStatus } from '@/features/home/types'
@@ -73,6 +74,7 @@ export function SearchBar() {
   useEffect(() => {
     if (!isAuthenticated) {
       engineTouchedRef.current = false
+      resetPreferenceTouchFlags()
       return
     }
 
@@ -88,6 +90,7 @@ export function SearchBar() {
         if (remoteEngine && !engineTouchedRef.current) {
           setEngine(remoteEngine)
         }
+        applyRemotePreferences(settings.preferences)
       })
       .catch(() => {
         // 拉取失败时保持当前引擎

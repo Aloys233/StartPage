@@ -15,6 +15,15 @@ import {
 import { ShortcutsSection } from '@/features/home/components/ShortcutsSection'
 import { ShortcutIcon } from '@/features/home/components/ShortcutIcon'
 import { secondaryShortcutCategories } from '@/features/home/secondaryShortcuts'
+import {
+  getStoredSwipeDirection,
+  markSwipeDirectionTouched,
+  markWallpaperPreferenceTouched,
+  setStoredSwipeDirection,
+  syncSwipeDirectionPreference,
+  syncWallpaperPreference,
+} from '@/features/home/settingsSync'
+import type { DeckSwipeDirection } from '@/features/home/types'
 import { buildFaviconUrl, getHostname, openExternalLink } from '@/features/home/url'
 import {
   DEFAULT_WALLPAPER_SOURCE,
@@ -29,7 +38,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useIsMounted } from '@/lib/useIsMounted'
 
-type SwipeDirection = 'horizontal' | 'vertical'
+type SwipeDirection = DeckSwipeDirection
 
 const SWIPE_THRESHOLD = 56
 const WHEEL_COOLDOWN_MS = 320
@@ -48,12 +57,13 @@ const getOrientationServerSnapshot = (): ScreenOrientation => 'landscape'
 export function SecondaryShortcutDeck() {
   const isMounted = useIsMounted()
   const [activePage, setActivePage] = useState(0)
-  const [direction, setDirection] = useState<SwipeDirection>('horizontal')
+  const [direction, setDirection] = useState<SwipeDirection>(() => getStoredSwipeDirection())
   const [currentSource, setCurrentSource] = useState<WallpaperSource>(() => getStoredWallpaperSource())
   const [isRefreshing, setIsRefreshing] = useState(false)
   const orientation = useSyncExternalStore(subscribeResize, getOrientationSnapshot, getOrientationServerSnapshot)
 
   const activeSource = isMounted ? currentSource : DEFAULT_WALLPAPER_SOURCE
+  const activeDirection: SwipeDirection = isMounted ? direction : 'horizontal'
   const activeOrientation = isMounted ? orientation : 'landscape'
 
   const totalPages = secondaryShortcutCategories.length + 2
@@ -81,8 +91,18 @@ export function SecondaryShortcutDeck() {
         setCurrentSource(customEvent.detail.source)
       }
     }
+    const onDirectionChange = (event: Event) => {
+      const customEvent = event as CustomEvent<{ direction?: SwipeDirection }>
+      if (customEvent.detail?.direction) {
+        setDirection(customEvent.detail.direction)
+      }
+    }
     window.addEventListener('wallpaper-source-change', onSourceChange)
-    return () => window.removeEventListener('wallpaper-source-change', onSourceChange)
+    window.addEventListener('deck-swipe-direction-change', onDirectionChange)
+    return () => {
+      window.removeEventListener('wallpaper-source-change', onSourceChange)
+      window.removeEventListener('deck-swipe-direction-change', onDirectionChange)
+    }
   }, [])
 
   const pageLabels = useMemo(
@@ -91,8 +111,10 @@ export function SecondaryShortcutDeck() {
   )
 
   const handleSelectSource = (source: WallpaperSource) => {
+    markWallpaperPreferenceTouched()
     setCurrentSource(source)
     setStoredWallpaperSource(source)
+    syncWallpaperPreference(source)
   }
 
   const handleRefresh = () => {
@@ -126,7 +148,11 @@ export function SecondaryShortcutDeck() {
   }
 
   const toggleDirection = () => {
-    setDirection((prev) => (prev === 'horizontal' ? 'vertical' : 'horizontal'))
+    markSwipeDirectionTouched()
+    const next: SwipeDirection = activeDirection === 'horizontal' ? 'vertical' : 'horizontal'
+    setDirection(next)
+    setStoredSwipeDirection(next)
+    syncSwipeDirectionPreference(next)
   }
 
   const handleSwipeEnd = (endX: number, endY: number) => {
@@ -243,7 +269,7 @@ export function SecondaryShortcutDeck() {
             title="切换滑动方向"
           >
             <ArrowUpDown className="h-4 w-4" />
-            {direction === 'horizontal' ? '左右滑动' : '上下滑动'}
+            {activeDirection === 'horizontal' ? '左右滑动' : '上下滑动'}
           </button>
 
           <button
@@ -256,7 +282,7 @@ export function SecondaryShortcutDeck() {
             disabled={!canPrev}
             aria-label="Previous page"
           >
-            {direction === 'horizontal' ? <ArrowLeft className="h-4 w-4" /> : <ArrowUp className="h-4 w-4" />}
+            {activeDirection === 'horizontal' ? <ArrowLeft className="h-4 w-4" /> : <ArrowUp className="h-4 w-4" />}
           </button>
 
           <button
@@ -269,7 +295,7 @@ export function SecondaryShortcutDeck() {
             disabled={!canNext}
             aria-label="Next page"
           >
-            {direction === 'horizontal' ? <ArrowRight className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+            {activeDirection === 'horizontal' ? <ArrowRight className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
           </button>
         </div>
       </header>
@@ -286,7 +312,7 @@ export function SecondaryShortcutDeck() {
             ref={swipeAreaRef}
             className={cn(
               'relative h-full w-full select-none',
-              direction === 'horizontal' ? 'touch-pan-y' : 'touch-pan-x',
+              activeDirection === 'horizontal' ? 'touch-pan-y' : 'touch-pan-x',
             )}
             onPointerDown={(event) => {
               if (event.button !== 0) {
@@ -304,11 +330,11 @@ export function SecondaryShortcutDeck() {
             <div
               className={cn(
                 'h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
-                direction === 'horizontal' ? 'flex flex-row' : 'flex flex-col',
+                activeDirection === 'horizontal' ? 'flex flex-row' : 'flex flex-col',
               )}
               style={{
                 transform:
-                  direction === 'horizontal'
+                  activeDirection === 'horizontal'
                     ? `translate3d(-${activePage * 100}%, 0, 0)`
                     : `translate3d(0, -${activePage * 100}%, 0)`,
               }}
